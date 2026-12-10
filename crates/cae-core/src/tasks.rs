@@ -111,7 +111,11 @@ pub fn parse_tasks(md: &str) -> TaskList {
 
         // Fenced code block tracking.
         if trimmed_start.starts_with("```") || trimmed_start.starts_with("~~~") {
-            let marker = if trimmed_start.starts_with("```") { "```" } else { "~~~" };
+            let marker = if trimmed_start.starts_with("```") {
+                "```"
+            } else {
+                "~~~"
+            };
             if !in_fence {
                 in_fence = true;
                 fence_marker = marker;
@@ -247,7 +251,10 @@ mod tests {
         assert_eq!(list.tasks.len(), 4);
         assert_eq!(list.tasks[1].indent, 2);
         // Next incomplete is the subtask of the completed parent.
-        assert_eq!(list.next_incomplete().unwrap().id.as_deref(), Some("T-001a"));
+        assert_eq!(
+            list.next_incomplete().unwrap().id.as_deref(),
+            Some("T-001a")
+        );
     }
 
     #[test]

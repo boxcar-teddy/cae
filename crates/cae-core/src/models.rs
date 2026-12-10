@@ -19,21 +19,16 @@ use crate::store::Store;
 /// The controller refreshes this at runtime from the connected client's model
 /// list when the client supports it; the stored value is a hint that survives
 /// restarts and can be set by users or `cae doctor`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Availability {
     /// Never checked yet.
+    #[default]
     Unverified,
     /// The connected client reported this model as available.
     Verified,
     /// The connected client reported it missing, or the user marked it so.
     Unavailable,
-}
-
-impl Default for Availability {
-    fn default() -> Self {
-        Availability::Unverified
-    }
 }
 
 impl Availability {
@@ -192,10 +187,9 @@ pub fn load_registry(store: &Store) -> Result<Option<ModelRegistry>> {
     if !path.exists() {
         return Ok(None);
     }
-    let text = fs::read_to_string(&path)
-        .with_context(|| format!("reading {}", path.display()))?;
-    let reg: ModelRegistry = toml::from_str(&text)
-        .with_context(|| format!("parsing {}", path.display()))?;
+    let text = fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+    let reg: ModelRegistry =
+        toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
     reg.validate()?;
     Ok(Some(reg))
 }
@@ -217,8 +211,11 @@ pub fn save_registry(store: &Store, reg: &ModelRegistry) -> Result<()> {
         # Aliases are used in commands (CAE SWITCH <alias>); provider/model_id are\n\
         # client-specific identifiers. Verify availability with `cae doctor`.\n";
     let body = toml::to_string_pretty(reg)?;
-    crate::store::atomic_write(store.models_path().as_path(), format!("{header}\n{body}").as_bytes())
-        .context("writing models.toml")
+    crate::store::atomic_write(
+        store.models_path().as_path(),
+        format!("{header}\n{body}").as_bytes(),
+    )
+    .context("writing models.toml")
 }
 
 #[cfg(test)]
@@ -244,10 +241,7 @@ mod tests {
     fn fuzzy_lookup_is_case_insensitive() {
         let reg = ModelRegistry::example_defaults();
         assert!(reg.get("qwen4_q8").is_none());
-        assert_eq!(
-            reg.get_fuzzy("qwen4_q8").unwrap().alias,
-            "Qwen4_Q8"
-        );
+        assert_eq!(reg.get_fuzzy("qwen4_q8").unwrap().alias, "Qwen4_Q8");
         assert_eq!(reg.get_fuzzy("QWEN4_BF16").unwrap().alias, "Qwen4_BF16");
     }
 

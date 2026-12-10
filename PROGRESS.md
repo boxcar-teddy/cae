@@ -44,3 +44,78 @@ Newest entries at the bottom.
   case). 15 unit tests pass (`cargo test -p cae-protocol`).
 - Note: the CAE website (index.php + cae-logo.png) now lives in the separate sibling project
   `C:\code\sooke-software\cae-website` (own git repo). It is preserved and not part of this repo.
+
+## 2026-12-10 — Controller runtime complete (T-003..T-018, T-033)
+
+Log entries for T-003..T-006 were recorded late (tasks verified and checked in TASKS.md earlier the
+same day, before the PROGRESS log caught up). Summary of that earlier work, then this session's:
+
+- T-003 state machine: 8 states, validated transition table (incl. STOPPING->RUNNING so an
+  authorized start cancels a graceful stop; HALTING exits only to HALTED). Full-matrix tests.
+- T-004 persistent store: `.cae/` layout, atomic writes (tmp+rename with Windows delete-then-rename
+  retry), events.jsonl append/rotate/torn-line skip, controller.json, checkpoints, handover.json,
+  corruption recovery (backup + fresh state + recovery event).
+- T-005 config.toml + models.toml registry: defaults + user overrides, seeded example Qwen4 aliases
+  (Qwen4_Q4 / Qwen4_Q8 / Qwen4_BF16 -> verified ai-box identifiers), fuzzy lookup, validation.
+- T-006 TASKS.md parser: checkboxes, ids (T-001a style), subtasks, code-fence skipping, sections,
+  completion state + content hash for progress detection.
+- cae-protocol v1 completed: all client-directive payloads (RegisterParams, ContinueParams,
+  CancelParams, SelectModelParams, ListModelsResult, ClientEvent/ClientReport tagged enums),
+  ctl.* payloads (StartResult, AckResult, ModelsResult, SwitchResult, DoctorResult, ...), app error
+  codes (UNAUTHORIZED, PROTOCOL_MISMATCH, MODEL_NOT_FOUND, STATE_CONFLICT, ...). 15 tests.
+
+This session — controller, gateway and the simulated-client integration suite:
+
+- T-008 gateway transport (`crates/cae-core/src/gateway.rs`): newline-delimited JSON-RPC 2.0 over
+  TCP 127.0.0.1; per-connection reader thread feeding one shared mpsc inbox; non-blocking listener;
+  write-mutex serialization; close/drop shuts the socket both ways. Single-controller enforcement in
+  `Controller::prepare` (dial the recorded port; refuse if live). Integration test:
+  `second_controller_on_same_project_is_refused`.
+- **Windows transport bug found and fixed**: `SO_RCVTIMEO` expiry surfaces as WSAETIMEDOUT (10060)
+  -> Rust `ErrorKind::TimedOut`, *not* `WouldBlock` (the Unix/EAGAIN behavior). The reader loop only
+  continued on `WouldBlock`, so after 250ms of idle every reader thread died — this caused silent
+  "connection closed" failures in tests (and would hit real clients). Now `TimedOut` is treated as a
+  poll timeout like `WouldBlock`. Root-caused via instrumented test run + events.jsonl forensics.
+- T-009/T-010 controller decision loop (`crates/cae-core/src/controller.rs`, ~1700 lines): inbox
+  dispatch, client registration (token + protocol version + capabilities), `ctl.auth`, event
+  handling mapped onto the pure engine, directive correlation (pending map keyed by
+  (conn_id, req_id)), bounded nested `wait_for_result` that keeps processing the inbox (so HALT
+  during a synchronous wait is handled). Engine: duplicate-idle guard, approvals gate, stall/failure
+  counters (fixed: `no_progress_count` was never incremented; task-hash reset only on an actual
+  change, not first observation), attempt bookkeeping, switch commit, COMPLETED detection.
+- **Persistence-before-ack**: command responses now flush dirty state before the response is sent
+  (`respond_ok`/`respond_err`), and `cmd_halt` flushes HALTING before the bounded cancel wait —
+  observers never see a stale state.json behind an ack, and HALTING is observable on disk.
+- **continuation_in_flight semantics fixed**: an accepted `client.continue` no longer clears the
+  in-flight flag (accepted != started). It clears on `execution.started`, rejection, directive
+  error, timeout, or disconnect; a watchdog in `tick_timeouts` fails the turn if an accepted
+  continuation never starts within the directive timeout (no silent deadlock). This is what makes
+  duplicate-idle deduplication correct across the accept->start gap.
+- T-011..T-016 verified by integration tests: graceful stop (incl. stop cancels uncommitted pending
+  switch), halt (active execution, queued continuation, unresponsive client -> honest "unconfirmed"
+  reporting, no auto-restart, start refused during HALTING), status/models reporting with live
+  availability check, model switch (success with handover.json persisted before commit, failure ->
+  BLOCKED with no silent substitution, cancel-switch, switch-to-unavailable refused with
+  MODEL_NOT_FOUND), limits (repeated failures, stall detection).
+- T-017 restart recovery: `prepare` now reconciles unfinished persisted states — HALTING -> HALTED
+  (cancellation explicitly unconfirmed, halt_result recorded), STOPPING -> INACTIVE (stop cleared),
+  SWITCHING -> BLOCKED (an unconfirmed switch must never silently resume; operator must verify
+  models and start explicitly). Persisted HALTED/RUNNING behave as before (explicit start required /
+  resumes on client reconnect). Three reconciliation tests + the existing restart test.
+- T-018 graceful shutdown: `finalize` flushes state, logs exit reason, releases controller.json,
+  closes connections; verified by every test's `ctl.shutdown` + controller-exit waits.
+- State serialization fix: `ExecutionState` now serializes SCREAMING_SNAKE_CASE ("RUNNING") on the
+  wire (was serde's default "Running"), matching state.json/status/logs.
+- T-033 simulated-client suite (`crates/cae-core/tests/controller_sim.rs`, 29 tests): a `SimClient`
+  (registers, forwards events, answers directives, configurable behavior incl. hung-cancel) and an
+  `Operator` (ctl.auth + ctl.* calls) drive the real controller end-to-end. Covers: idle->continue,
+  multi-task progression, COMPLETED + controller self-exit, stop mid-task, halt mid-execution,
+  halt-with-queued-continuation, duplicate idle, approvals, switch at boundary (handover + resume
+  prompt), switch failure/cancel/unavailable, capability gaps, limits, disconnect/reconnect,
+  restart recovery + reconciliation, corrupted state, unauthorized access, protocol mismatch,
+  two-projects independence, start-during-HALTING refusal.
+- Note: these tests use a *simulated* client; they do not constitute verification against a real
+  OpenCode session (that is T-034).
+- Verification: `cargo test --workspace` — 122 tests pass (78 cae-core lib, 29 controller_sim,
+  15 cae-protocol); `cargo fmt --all` clean; `cargo clippy --workspace --all-targets` clean.
+- Next: T-019..T-024 (cae-cli), then the OpenCode plugin (T-025..T-032), then real acceptance (T-034).

@@ -33,10 +33,7 @@ pub enum Decision {
     /// Transition the execution state, recording `reason`.
     Transition { to: ExecutionState, reason: String },
     /// Dispatch a continuation directive for the given task.
-    DispatchContinue {
-        task_key: String,
-        attempt: u32,
-    },
+    DispatchContinue { task_key: String, attempt: u32 },
     /// Commit the pending model switch (controller moves to SWITCHING and
     /// sends the selectModel directive).
     CommitSwitch,
@@ -113,6 +110,19 @@ pub fn on_idle(state: &mut RuntimeState, ctx: &EngineContext) -> Decision {
         };
     }
 
+    // Task-list changes count as meaningful progress (the AI updated
+    // TASKS.md); otherwise consecutive idle turns accumulate toward the
+    // stall limit. The first observation only records the hash — it is not
+    // evidence of progress and must not reset a pre-existing counter.
+    match state.tasks_md_hash.as_deref() {
+        None => state.tasks_md_hash = Some(ctx.tasks.hash.clone()),
+        Some(prev) if prev != ctx.tasks.hash.as_str() => {
+            state.tasks_md_hash = Some(ctx.tasks.hash.clone());
+            state.no_progress_count = 0;
+        }
+        Some(_) => {}
+    }
+
     // Task evaluation.
     if ctx.tasks.tasks.is_empty() {
         return Decision::Transition {
@@ -139,14 +149,20 @@ pub fn on_idle(state: &mut RuntimeState, ctx: &EngineContext) -> Decision {
         if elapsed >= lim.max_duration_secs {
             return Decision::Transition {
                 to: ExecutionState::Blocked,
-                reason: format!("execution limit reached (max duration {}s)", lim.max_duration_secs),
+                reason: format!(
+                    "execution limit reached (max duration {}s)",
+                    lim.max_duration_secs
+                ),
             };
         }
     }
     if state.continuation_count >= lim.max_continuations {
         return Decision::Transition {
             to: ExecutionState::Blocked,
-            reason: format!("execution limit reached ({} continuations)", lim.max_continuations),
+            reason: format!(
+                "execution limit reached ({} continuations)",
+                lim.max_continuations
+            ),
         };
     }
     if state.no_progress_count >= lim.max_no_progress {
@@ -176,12 +192,12 @@ pub fn on_idle(state: &mut RuntimeState, ctx: &EngineContext) -> Decision {
     if state.attempt_for_task > lim.max_task_attempts {
         return Decision::Transition {
             to: ExecutionState::Blocked,
-            reason: format!(
-                "task {} exhausted {} attempts",
-                key, lim.max_task_attempts
-            ),
+            reason: format!("task {} exhausted {} attempts", key, lim.max_task_attempts),
         };
     }
+
+    // Dispatching without a task-list change advances the stall counter.
+    state.no_progress_count = state.no_progress_count.saturating_add(1);
 
     Decision::DispatchContinue {
         task_key: key,
@@ -244,9 +260,7 @@ pub fn on_model_selected(
     let matches_pending = state
         .pending_switch
         .as_ref()
-        .map(|p| {
-            p.target.provider_id == provider_id && p.target.model_id == model_id
-        })
+        .map(|p| p.target.provider_id == provider_id && p.target.model_id == model_id)
         .unwrap_or(false);
 
     if state.state == ExecutionState::Switching && matches_pending {
@@ -332,11 +346,10 @@ pub fn task_key(t: &Task) -> String {
 pub fn next_eligible<'a>(tasks: &'a TaskList, state: &RuntimeState) -> Option<&'a Task> {
     tasks.tasks.iter().find(|t| {
         !t.completed
-            && !state.blockers.iter().any(|b| {
-                b.task.is_some()
-                    && t.id.is_some()
-                    && b.task.as_deref() == t.id.as_deref()
-            })
+            && !state
+                .blockers
+                .iter()
+                .any(|b| b.task.is_some() && t.id.is_some() && b.task.as_deref() == t.id.as_deref())
     })
 }
 
@@ -414,10 +427,16 @@ mod tests {
         let c = client(Capabilities::all());
         let mut s = running_state();
         s.busy = true;
-        assert_eq!(on_idle(&mut s, &ctx(&tasks, Some(&c), &Config::default(), None)), Decision::None);
+        assert_eq!(
+            on_idle(&mut s, &ctx(&tasks, Some(&c), &Config::default(), None)),
+            Decision::None
+        );
         s.busy = false;
         s.continuation_in_flight = true;
-        assert_eq!(on_idle(&mut s, &ctx(&tasks, Some(&c), &Config::default(), None)), Decision::None);
+        assert_eq!(
+            on_idle(&mut s, &ctx(&tasks, Some(&c), &Config::default(), None)),
+            Decision::None
+        );
     }
 
     #[test]
@@ -426,7 +445,10 @@ mod tests {
         let c = client(Capabilities::all());
         let mut s = running_state();
         s.pending_approvals = 1;
-        assert_eq!(on_idle(&mut s, &ctx(&tasks, Some(&c), &Config::default(), None)), Decision::None);
+        assert_eq!(
+            on_idle(&mut s, &ctx(&tasks, Some(&c), &Config::default(), None)),
+            Decision::None
+        );
     }
 
     #[test]
@@ -435,7 +457,10 @@ mod tests {
         let c = client(Capabilities::all());
         let mut s = running_state();
         s.halt_requested = true;
-        assert_eq!(on_idle(&mut s, &ctx(&tasks, Some(&c), &Config::default(), None)), Decision::None);
+        assert_eq!(
+            on_idle(&mut s, &ctx(&tasks, Some(&c), &Config::default(), None)),
+            Decision::None
+        );
     }
 
     #[test]
@@ -516,7 +541,10 @@ mod tests {
     fn no_client_means_no_dispatch() {
         let tasks = crate::tasks::parse_tasks(TASKS_MD);
         let mut s = running_state();
-        assert_eq!(on_idle(&mut s, &ctx(&tasks, None, &Config::default(), None)), Decision::None);
+        assert_eq!(
+            on_idle(&mut s, &ctx(&tasks, None, &Config::default(), None)),
+            Decision::None
+        );
     }
 
     #[test]
@@ -528,7 +556,16 @@ mod tests {
         });
         let mut s = running_state();
         let d = on_idle(&mut s, &ctx(&tasks, Some(&c), &Config::default(), None));
-        assert!(matches!(d, Decision::Transition { to: ExecutionState::Blocked, .. }), "{d:?}");
+        assert!(
+            matches!(
+                d,
+                Decision::Transition {
+                    to: ExecutionState::Blocked,
+                    ..
+                }
+            ),
+            "{d:?}"
+        );
     }
 
     #[test]
@@ -552,7 +589,13 @@ mod tests {
         let c = client(Capabilities::all());
         let mut s = running_state();
         let d = on_idle(&mut s, &ctx(&tasks, Some(&c), &Config::default(), None));
-        assert!(matches!(d, Decision::Transition { to: ExecutionState::Blocked, .. }));
+        assert!(matches!(
+            d,
+            Decision::Transition {
+                to: ExecutionState::Blocked,
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -568,7 +611,13 @@ mod tests {
             raised_at: now_rfc3339(),
         });
         let d = on_idle(&mut s, &ctx(&tasks, Some(&c), &Config::default(), None));
-        assert!(matches!(d, Decision::Transition { to: ExecutionState::Blocked, .. }));
+        assert!(matches!(
+            d,
+            Decision::Transition {
+                to: ExecutionState::Blocked,
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -601,21 +650,48 @@ mod tests {
         let mut s = running_state();
         s.continuation_count = 500;
         let d = on_idle(&mut s, &ctx(&tasks, Some(&c), &Config::default(), None));
-        assert!(matches!(d, Decision::Transition { to: ExecutionState::Blocked, .. }));
+        assert!(matches!(
+            d,
+            Decision::Transition {
+                to: ExecutionState::Blocked,
+                ..
+            }
+        ));
 
         let mut s = running_state();
         s.no_progress_count = 4;
         let d = on_idle(&mut s, &ctx(&tasks, Some(&c), &Config::default(), None));
-        assert!(matches!(d, Decision::Transition { to: ExecutionState::Blocked, .. }));
+        assert!(matches!(
+            d,
+            Decision::Transition {
+                to: ExecutionState::Blocked,
+                ..
+            }
+        ));
 
         let mut s = running_state();
         s.failure_count = 3;
         let d = on_idle(&mut s, &ctx(&tasks, Some(&c), &Config::default(), None));
-        assert!(matches!(d, Decision::Transition { to: ExecutionState::Blocked, .. }));
+        assert!(matches!(
+            d,
+            Decision::Transition {
+                to: ExecutionState::Blocked,
+                ..
+            }
+        ));
 
         let mut s = running_state();
-        let d = on_idle(&mut s, &ctx(&tasks, Some(&c), &Config::default(), Some(999_999)));
-        assert!(matches!(d, Decision::Transition { to: ExecutionState::Blocked, .. }));
+        let d = on_idle(
+            &mut s,
+            &ctx(&tasks, Some(&c), &Config::default(), Some(999_999)),
+        );
+        assert!(matches!(
+            d,
+            Decision::Transition {
+                to: ExecutionState::Blocked,
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -629,7 +705,13 @@ mod tests {
         }
         assert_eq!(s.failure_count, 3);
         let d = on_idle(&mut s, &ctx(&tasks, Some(&c), &Config::default(), None));
-        assert!(matches!(d, Decision::Transition { to: ExecutionState::Blocked, .. }));
+        assert!(matches!(
+            d,
+            Decision::Transition {
+                to: ExecutionState::Blocked,
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -679,7 +761,10 @@ mod tests {
         });
         s.state = ExecutionState::Switching;
         let out = on_model_selected(&mut s, "ai-box", "m2", &now_rfc3339());
-        assert_eq!(out, ModelSelectedOutcome::SwitchConfirmed { to_inactive: false });
+        assert_eq!(
+            out,
+            ModelSelectedOutcome::SwitchConfirmed { to_inactive: false }
+        );
         assert_eq!(s.state, ExecutionState::Running);
         assert_eq!(s.active_model.clone().unwrap().model_id, "m2");
         assert_eq!(s.previous_model.clone().unwrap().model_id, "m1");
@@ -697,7 +782,10 @@ mod tests {
         s.state = ExecutionState::Switching;
         s.stop_requested = true;
         let out = on_model_selected(&mut s, "ai-box", "m2", &now_rfc3339());
-        assert_eq!(out, ModelSelectedOutcome::SwitchConfirmed { to_inactive: true });
+        assert_eq!(
+            out,
+            ModelSelectedOutcome::SwitchConfirmed { to_inactive: true }
+        );
         assert_eq!(s.state, ExecutionState::Inactive);
     }
 
@@ -771,7 +859,54 @@ mod tests {
         s.continuation_in_flight = false;
         s.no_progress_count = 2;
         let d = on_idle(&mut s, &ctx(&tasks, Some(&c), &cfg, None));
-        assert!(matches!(d, Decision::Transition { to: ExecutionState::Blocked, .. }), "{d:?}");
+        assert!(
+            matches!(
+                d,
+                Decision::Transition {
+                    to: ExecutionState::Blocked,
+                    ..
+                }
+            ),
+            "{d:?}"
+        );
+    }
+
+    #[test]
+    fn no_progress_counter_increments_and_resets() {
+        let c = client(Capabilities::all());
+        let cfg = Config::default();
+
+        // Same task file every idle: counter climbs on each dispatch.
+        let tasks = crate::tasks::parse_tasks(TASKS_MD);
+        let mut s = running_state();
+        for expected in 1..=3 {
+            s.continuation_in_flight = false;
+            let d = on_idle(&mut s, &ctx(&tasks, Some(&c), &cfg, None));
+            assert!(matches!(d, Decision::DispatchContinue { .. }), "{d:?}");
+            assert_eq!(s.no_progress_count, expected);
+        }
+
+        // Task file changed (progress): counter resets, then climbs again.
+        let tasks2 = crate::tasks::parse_tasks(
+            "- [x] T-001 done\n- [x] T-002 first open\n- [ ] T-003 second open\n",
+        );
+        s.continuation_in_flight = false;
+        let d = on_idle(&mut s, &ctx(&tasks2, Some(&c), &cfg, None));
+        assert!(matches!(d, Decision::DispatchContinue { .. }));
+        assert_eq!(
+            s.no_progress_count, 1,
+            "task-file change resets the stall counter"
+        );
+
+        // Completion report also resets it.
+        on_task_report(
+            &mut s,
+            &ClientReport::TaskCompleted {
+                task: "T-003".into(),
+            },
+            &now_rfc3339(),
+        );
+        assert_eq!(s.no_progress_count, 0);
     }
 
     #[test]

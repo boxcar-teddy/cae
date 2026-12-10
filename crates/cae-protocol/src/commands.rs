@@ -107,9 +107,7 @@ pub fn parse_command(text: &str) -> Option<CaeCommand> {
 fn char_check(alias: &str) -> Option<char> {
     alias
         .chars()
-        .find(|c| {
-            !c.is_ascii_alphanumeric() && *c != '_' && *c != '.' && *c != '-'
-        })
+        .find(|c| !c.is_ascii_alphanumeric() && *c != '_' && *c != '.' && *c != '-')
 }
 
 #[cfg(test)]
@@ -125,7 +123,10 @@ mod tests {
         assert_eq!(parse_command("cae halt"), Some(CaeCommand::Halt));
         assert_eq!(parse_command("CAE STATUS"), Some(CaeCommand::Status));
         assert_eq!(parse_command("cae models"), Some(CaeCommand::Models));
-        assert_eq!(parse_command("cae cancel switch"), Some(CaeCommand::CancelSwitch));
+        assert_eq!(
+            parse_command("cae cancel switch"),
+            Some(CaeCommand::CancelSwitch)
+        );
         assert_eq!(
             parse_command("CAE SWITCH Qwen4_Q8"),
             Some(CaeCommand::Switch {
@@ -149,10 +150,7 @@ mod tests {
     fn names_are_canonical() {
         assert_eq!(CaeCommand::Halt.name(), "CAE HALT");
         assert_eq!(
-            CaeCommand::Switch {
-                alias: "x".into()
-            }
-            .name(),
+            CaeCommand::Switch { alias: "x".into() }.name(),
             "CAE SWITCH"
         );
     }

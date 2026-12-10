@@ -1,7 +1,9 @@
 //! cae-core: the CAE execution controller core.
 
 pub mod config;
+pub mod controller;
 pub mod engine;
+pub mod gateway;
 pub mod models;
 pub mod prompt;
 pub mod state;

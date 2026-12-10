@@ -112,8 +112,7 @@ impl Config {
 }
 
 fn is_loopback(addr: &str) -> bool {
-    matches!(addr, "127.0.0.1" | "localhost" | "::1")
-        || addr.starts_with("127.")
+    matches!(addr, "127.0.0.1" | "localhost" | "::1") || addr.starts_with("127.")
 }
 
 /// Load config from the store, applying defaults for missing fields.
@@ -123,10 +122,9 @@ pub fn load_config(store: &Store) -> Result<Option<Config>> {
     if !path.exists() {
         return Ok(None);
     }
-    let text = fs::read_to_string(&path)
-        .with_context(|| format!("reading {}", path.display()))?;
-    let cfg: Config = toml::from_str(&text)
-        .with_context(|| format!("parsing {}", path.display()))?;
+    let text = fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+    let cfg: Config =
+        toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
     cfg.validate()?;
     Ok(Some(cfg))
 }
@@ -140,8 +138,7 @@ pub fn load_config_or_default(store: &Store) -> Result<Config> {
 pub fn save_config(store: &Store, cfg: &Config) -> Result<()> {
     cfg.validate()?;
     let text = toml::to_string_pretty(cfg)?;
-    crate::store::atomic_write(&store.config_path(), text.as_bytes())
-        .context("writing config.toml")
+    crate::store::atomic_write(&store.config_path(), text.as_bytes()).context("writing config.toml")
 }
 
 #[cfg(test)]
@@ -166,7 +163,10 @@ max_continuations = 10
 "#;
         let cfg: Config = toml::from_str(text).unwrap();
         assert_eq!(cfg.limits.max_continuations, 10);
-        assert_eq!(cfg.limits.max_no_progress, Limits::default().max_no_progress);
+        assert_eq!(
+            cfg.limits.max_no_progress,
+            Limits::default().max_no_progress
+        );
         assert_eq!(cfg.project.tasks_file, "TASKS.md");
     }
 
@@ -196,7 +196,10 @@ max_continuations = 10
         save_config(&store, &cfg).unwrap();
         let loaded = load_config(&store).unwrap().unwrap();
         assert_eq!(loaded.limits.max_task_attempts, 5);
-        assert_eq!(loaded.continuation_prompt_extra.as_deref(), Some("be careful"));
+        assert_eq!(
+            loaded.continuation_prompt_extra.as_deref(),
+            Some("be careful")
+        );
         fs::remove_dir_all(&dir).ok();
     }
 }

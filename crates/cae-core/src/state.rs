@@ -17,7 +17,11 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 /// The eight CAE execution states.
+///
+/// Wire format is SCREAMING_SNAKE_CASE ("RUNNING", "HALTED", ...) as used in
+/// state.json, status output and logs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ExecutionState {
     /// Autonomous execution is disabled.
     Inactive,
@@ -79,10 +83,7 @@ impl ExecutionState {
     /// True when execution has been stopped or halted by the user and only an
     /// explicit authorization may restart it.
     pub fn requires_explicit_restart(&self) -> bool {
-        matches!(
-            self,
-            ExecutionState::Inactive | ExecutionState::Halted
-        )
+        matches!(self, ExecutionState::Inactive | ExecutionState::Halted)
     }
 }
 
@@ -109,15 +110,17 @@ fn allowed(from: ExecutionState) -> &'static [ExecutionState] {
     match from {
         Inactive => &[Running],
         Running => &[
-            Stopping, // stop requested while a turn is in flight
-            Inactive, // stop requested while idle
-            Halting,  // halt while a turn is in flight
-            Halted,   // halt while idle
+            Stopping,  // stop requested while a turn is in flight
+            Inactive,  // stop requested while idle
+            Halting,   // halt while a turn is in flight
+            Halted,    // halt while idle
             Switching, // pending switch committing at task boundary
-            Blocked, // limit / repeated failure / blocker
+            Blocked,   // limit / repeated failure / blocker
             Completed, // all tasks verified complete
         ],
-        Stopping => &[Inactive, Halting, Blocked],
+        Stopping => &[Inactive, Halting, Blocked, Running],
+        // Stopping -> Running only via an explicit authorized start that
+        // cancels the shutdown request.
         // HALTING always completes into HALTED; cancellation success or
         // failure is recorded in the halt result, not in the state.
         Halting => &[Halted],
@@ -134,10 +137,7 @@ pub fn can_transition(from: ExecutionState, to: ExecutionState) -> bool {
 }
 
 /// Validate and describe a transition.
-pub fn validate(
-    from: ExecutionState,
-    to: ExecutionState,
-) -> Result<(), StateTransitionError> {
+pub fn validate(from: ExecutionState, to: ExecutionState) -> Result<(), StateTransitionError> {
     if can_transition(from, to) {
         Ok(())
     } else {
@@ -164,7 +164,10 @@ mod tests {
     fn wire_format_round_trips() {
         for s in ALL {
             assert_eq!(ExecutionState::from_wire(s.as_str()), Some(s));
-            assert_eq!(ExecutionState::from_wire(&s.as_str().to_lowercase()), Some(s));
+            assert_eq!(
+                ExecutionState::from_wire(&s.as_str().to_lowercase()),
+                Some(s)
+            );
         }
         assert_eq!(ExecutionState::from_wire("CONFUSED"), None);
     }
@@ -197,6 +200,7 @@ mod tests {
                     ExecutionState::Inactive,
                     ExecutionState::Halting,
                     ExecutionState::Blocked,
+                    ExecutionState::Running,
                 ],
             ),
             (ExecutionState::Halting, &[ExecutionState::Halted]),
@@ -251,17 +255,47 @@ mod tests {
     fn halted_cannot_reach_running_without_going_through_explicit_start() {
         // HALTED -> RUNNING is the explicit-start path; there is no other
         // route out of HALTED, and INACTIVE only reaches RUNNING.
-        assert!(can_transition(ExecutionState::Halted, ExecutionState::Running));
-        assert!(!can_transition(ExecutionState::Halted, ExecutionState::Stopping));
-        assert!(!can_transition(ExecutionState::Halted, ExecutionState::Switching));
+        assert!(can_transition(
+            ExecutionState::Halted,
+            ExecutionState::Running
+        ));
+        assert!(!can_transition(
+            ExecutionState::Halted,
+            ExecutionState::Stopping
+        ));
+        assert!(!can_transition(
+            ExecutionState::Halted,
+            ExecutionState::Switching
+        ));
+    }
+
+    #[test]
+    fn stopping_can_be_cancelled_by_explicit_start() {
+        // An authorized start cancels a graceful shutdown in progress.
+        assert!(can_transition(
+            ExecutionState::Stopping,
+            ExecutionState::Running
+        ));
     }
 
     #[test]
     fn halting_is_forced_to_halted() {
-        assert!(can_transition(ExecutionState::Halting, ExecutionState::Halted));
-        assert!(!can_transition(ExecutionState::Halting, ExecutionState::Running));
-        assert!(!can_transition(ExecutionState::Halting, ExecutionState::Inactive));
-        assert!(!can_transition(ExecutionState::Halting, ExecutionState::Blocked));
+        assert!(can_transition(
+            ExecutionState::Halting,
+            ExecutionState::Halted
+        ));
+        assert!(!can_transition(
+            ExecutionState::Halting,
+            ExecutionState::Running
+        ));
+        assert!(!can_transition(
+            ExecutionState::Halting,
+            ExecutionState::Inactive
+        ));
+        assert!(!can_transition(
+            ExecutionState::Halting,
+            ExecutionState::Blocked
+        ));
     }
 
     #[test]

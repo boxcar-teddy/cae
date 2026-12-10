@@ -13,6 +13,7 @@ use crate::tasks::Task;
 ///
 /// `after_switch` marks prompts that follow a model handover, instructing the
 /// incoming model to read the handover document first.
+#[allow(clippy::too_many_arguments)] // pure prompt builder; callers pass one value each
 pub fn build_continuation_prompt(
     next: &Task,
     state_reason: &str,
@@ -24,9 +25,7 @@ pub fn build_continuation_prompt(
     config: &Config,
 ) -> String {
     let mut p = String::new();
-    p.push_str(&format!(
-        "[CAE continuation — autonomous execution is ACTIVE]\n\n"
-    ));
+    p.push_str("[CAE continuation — autonomous execution is ACTIVE]\n\n");
     if after_switch {
         let m = model
             .map(|m| format!("{} ({})", m.alias.as_deref().unwrap_or("?"), m.model_id))
@@ -46,7 +45,11 @@ pub fn build_continuation_prompt(
     if let Some(section) = &next.section {
         p.push_str(&format!("2. Current section: {section}\n"));
     }
-    let id_part = next.id.as_deref().map(|i| format!("{i} — ")).unwrap_or_default();
+    let id_part = next
+        .id
+        .as_deref()
+        .map(|i| format!("{i} — "))
+        .unwrap_or_default();
     p.push_str(&format!(
         "{}2. Next task: {}{}\n",
         if next.section.is_some() { "3." } else { "2." },
@@ -67,7 +70,9 @@ pub fn build_continuation_prompt(
         remaining_tasks.saturating_sub(1)
     ));
     p.push_str("\nRules:\n");
-    p.push_str("- An idle response is not task completion; keep working until the task is verified.\n");
+    p.push_str(
+        "- An idle response is not task completion; keep working until the task is verified.\n",
+    );
     p.push_str("- If blocked, record the blocker in CAE.md and PROGRESS.md, then take the next independent task.\n");
     p.push_str("- Do not ask whether to continue; do not stop after a single task or section.\n");
     p.push_str("- Respect CAE STOP/HALT: if the controller stops dispatching, finish cleanly and update the state files.\n");
@@ -105,16 +110,7 @@ mod tests {
     #[test]
     fn prompt_mentions_files_task_and_continuation() {
         let (_list, next) = fixture();
-        let p = build_continuation_prompt(
-            &next,
-            "",
-            1,
-            3,
-            2,
-            false,
-            None,
-            &Config::default(),
-        );
+        let p = build_continuation_prompt(&next, "", 1, 3, 2, false, None, &Config::default());
         assert!(p.contains("CAE.md"), "{p}");
         assert!(p.contains("TASKS.md"));
         assert!(p.contains("PROGRESS.md"));
@@ -128,7 +124,16 @@ mod tests {
     #[test]
     fn retry_prompt_includes_attempt() {
         let (_list, next) = fixture();
-        let p = build_continuation_prompt(&next, "stall detected", 2, 3, 2, false, None, &Config::default());
+        let p = build_continuation_prompt(
+            &next,
+            "stall detected",
+            2,
+            3,
+            2,
+            false,
+            None,
+            &Config::default(),
+        );
         assert!(p.contains("Attempt 2 of 3"));
         assert!(p.contains("stall detected"));
     }
@@ -137,9 +142,8 @@ mod tests {
     fn switch_prompt_points_at_handover() {
         let (_list, next) = fixture();
         let model = ModelRef::new("ai-box", "m2");
-        let p = build_continuation_prompt(
-            &next, "", 1, 3, 2, true, Some(&model), &Config::default(),
-        );
+        let p =
+            build_continuation_prompt(&next, "", 1, 3, 2, true, Some(&model), &Config::default());
         assert!(p.contains("handover.json"));
         assert!(p.contains("m2"));
         assert!(p.contains("previous model"));

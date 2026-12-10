@@ -104,6 +104,9 @@ pub struct RuntimeState {
 
     pub started_at: Option<String>,
     pub halted_at: Option<String>,
+    /// Last observed session activity (event or directive), RFC 3339.
+    #[serde(default)]
+    pub last_activity_at: Option<String>,
     pub halt_result: Option<HaltResultRecord>,
     pub blockers: Vec<Blocker>,
 
@@ -151,6 +154,7 @@ impl RuntimeState {
             attempt_for_task: 0,
             started_at: None,
             halted_at: None,
+            last_activity_at: None,
             halt_result: None,
             blockers: Vec::new(),
             controller,
@@ -237,12 +241,11 @@ impl Store {
             path: path.clone(),
             source: e,
         })?;
-        let parsed: RuntimeState = serde_json::from_str(&text).map_err(|e| {
-            StoreError::Corrupted {
+        let parsed: RuntimeState =
+            serde_json::from_str(&text).map_err(|e| StoreError::Corrupted {
                 path,
                 detail: e.to_string(),
-            }
-        })?;
+            })?;
         if parsed.version != STATE_SCHEMA_VERSION {
             return Err(StoreError::SchemaMismatch {
                 found: parsed.version,
@@ -255,8 +258,7 @@ impl Store {
     /// Persist state atomically.
     pub fn save_state(&self, state: &RuntimeState) -> Result<()> {
         let text = serde_json::to_string_pretty(state)?;
-        atomic_write(&self.state_path(), text.as_bytes())
-            .context("writing state.json")
+        atomic_write(&self.state_path(), text.as_bytes()).context("writing state.json")
     }
 
     /// Recovery from corrupted state: move the bad file aside (timestamped
@@ -359,7 +361,11 @@ impl Store {
 
     /// Read events (newest last), optionally only those with `seq > after_seq`,
     /// limited to the last `limit` events (0 = all).
-    pub fn read_events(&self, limit: u32, after_seq: u64) -> Result<Vec<cae_protocol::messages::LogEvent>> {
+    pub fn read_events(
+        &self,
+        limit: u32,
+        after_seq: u64,
+    ) -> Result<Vec<cae_protocol::messages::LogEvent>> {
         let path = self.events_path();
         if !path.exists() {
             return Ok(Vec::new());
@@ -404,7 +410,13 @@ impl Store {
     pub fn write_checkpoint(&self, name: &str, value: &serde_json::Value) -> Result<()> {
         let safe: String = name
             .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
             .collect();
         let path = self.checkpoints_dir().join(format!("{safe}.json"));
         let text = serde_json::to_string_pretty(value)?;
@@ -414,7 +426,13 @@ impl Store {
     pub fn read_checkpoint(&self, name: &str) -> Option<serde_json::Value> {
         let safe: String = name
             .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
             .collect();
         let text = fs::read_to_string(self.checkpoints_dir().join(format!("{safe}.json"))).ok()?;
         serde_json::from_str(&text).ok()
@@ -471,8 +489,7 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
         }
         format!("{ext}.tmp")
     });
-    fs::write(&tmp, bytes)
-        .with_context(|| format!("writing temp file {}", tmp.display()))?;
+    fs::write(&tmp, bytes).with_context(|| format!("writing temp file {}", tmp.display()))?;
     commit_rename(&tmp, path)
 }
 
@@ -513,7 +530,8 @@ mod tests {
     use super::*;
 
     fn tempdir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("cae-store-test-{name}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("cae-store-test-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -579,7 +597,11 @@ mod tests {
         let backups = fs::read_dir(&store.root)
             .unwrap()
             .filter_map(|e| e.ok())
-            .filter(|e| e.file_name().to_string_lossy().starts_with("state.json.corrupt-"))
+            .filter(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with("state.json.corrupt-")
+            })
             .count();
         assert_eq!(backups, 1);
         fs::remove_dir_all(&dir).ok();
@@ -594,7 +616,10 @@ mod tests {
         s.version = 999;
         store.save_state(&s).unwrap();
         let err = store.load_state().unwrap_err();
-        assert!(matches!(err, StoreError::SchemaMismatch { found: 999, .. }), "{err:?}");
+        assert!(
+            matches!(err, StoreError::SchemaMismatch { found: 999, .. }),
+            "{err:?}"
+        );
         fs::remove_dir_all(&dir).ok();
     }
 
@@ -646,8 +671,12 @@ mod tests {
         store.ensure_layout().unwrap();
         store.append_event("a", "one", None).unwrap();
         use std::io::Write;
-        let mut f = fs::OpenOptions::new().append(true).open(store.events_path()).unwrap();
-        f.write_all(b"{\"seq\":2,\"at\":\"x\",\"kind\":\"trun").unwrap(); // no newline, truncated
+        let mut f = fs::OpenOptions::new()
+            .append(true)
+            .open(store.events_path())
+            .unwrap();
+        f.write_all(b"{\"seq\":2,\"at\":\"x\",\"kind\":\"trun")
+            .unwrap(); // no newline, truncated
         let events = store.read_events(0, 0).unwrap();
         assert_eq!(events.len(), 1);
         fs::remove_dir_all(&dir).ok();
