@@ -6,6 +6,7 @@
 pub mod cli;
 pub mod commands;
 pub mod operator;
+pub mod util;
 
 use anyhow::Result;
 use clap::Parser;
@@ -39,6 +40,8 @@ pub fn dispatch(cli: &Cli) -> Result<i32> {
     match &cli.command {
         Command::Init => commands::init::run(&cli.project, cli.json),
         Command::Start => commands::start::run(&cli.project, cli.json),
+        Command::Stop => commands::stop_halt::run_stop(&cli.project, cli.json),
+        Command::Halt => commands::stop_halt::run_halt(&cli.project, cli.json),
         Command::Controller => {
             // Internal detached-controller mode: run the decision loop until
             // the controller settles (or is shut down). Blocks here.

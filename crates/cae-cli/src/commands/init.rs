@@ -15,6 +15,8 @@ use cae_core::gateway;
 use cae_core::store::Store;
 use cae_core::{config, models};
 
+use crate::util::display_path;
+
 /// Run `cae init`. Returns the process exit code.
 pub fn run(project: &Path, json_output: bool) -> Result<i32> {
     let project = std::fs::canonicalize(project)
@@ -76,16 +78,6 @@ pub fn run(project: &Path, json_output: bool) -> Result<i32> {
         );
     }
     Ok(0)
-}
-
-/// Render a path for display, stripping the Windows extended-length prefix
-/// (`\\?\`) that `canonicalize` adds.
-fn display_path(p: &Path) -> String {
-    let s = p.display().to_string();
-    match s.strip_prefix(r"\\?\") {
-        Some(stripped) => stripped.to_string(),
-        None => s,
-    }
 }
 
 fn print_human(

@@ -189,3 +189,57 @@ This session — controller, gateway and the simulated-client integration suite:
   30 controller_sim, 15 cae-protocol, 3 cli_init, 4 cli_start); `cargo fmt` +
   `cargo clippy --workspace --all-targets` clean.
 - Next: T-021 (`cae stop`, `cae halt`).
+
+## 2026-12-10 — `cae stop` / `cae halt` (T-021)
+
+- T-021 done. Both commands work **with the controller running or not**:
+  - Controller running → deliver `ctl.stop` / `ctl.halt` over RPC and report the
+    controller's answer verbatim (`AckResult` / `HaltResult`).
+  - No controller + execution already settled (INACTIVE / HALTED / COMPLETED /
+    BLOCKED, or never started / never initialized) → a documented no-op, exit 0.
+    Distinct notes for "initialized but never started" vs "has not been run here".
+  - No controller but persisted state says execution was active (the controller
+    died) → spawn a **temporary** controller so the request is still recorded
+    durably (`cae halt` must never be silently lost), deliver the command, then
+    best-effort `ctl.shutdown` so nothing lingers.
+- `cae halt` never waits on the AI: the controller cancels immediately and only
+  waits (bounded, `cancel_timeout_ms`) for the client's cancellation response; an
+  unresponsive client is reported as "cancellation unconfirmed", never as success.
+  The halt RPC call timeout (25s) is deliberately longer than the default
+  10s cancel timeout so the honest outcome always reaches the CLI.
+- Stop semantics: graceful at the task boundary. With no client connected the
+  stop completes immediately (RUNNING -> INACTIVE) and the controller settles and
+  exits on its own; with an active turn it transitions to STOPPING and finishes
+  the current turn. `ctl.stop` also cancels an uncommitted pending model switch.
+- Refactor: moved `spawn_detached` + `STARTUP_TIMEOUT` from `commands/start.rs`
+  into `operator.rs` (shared by start/stop/halt); added `util::display_path`
+  (shared by init/start/stop_halt) to drop the duplicated path helper.
+- **Bug found and fixed — detached-controller stdout handle leak**: when
+  `cae start` runs with stdout connected to a pipe (`cae start | tool`, or any
+  output-capturing harness), Rust's `Command` spawns the controller with
+  `bInheritHandles = TRUE`, so the controller inherited the spawner's inheritable
+  stdout pipe handle — unused (its stdio is NUL) but open — and kept the pipe's
+  write end alive after `cae start` exited. Any pipeline consumer then never saw
+  EOF and hung until the controller terminated (reproduced: `cae start | Out-Null`
+  blocked >90s; killing the controller unblocked it instantly). Fix:
+  `operator::clear_inheritable_std_handles` clears `HANDLE_FLAG_INHERIT` on the
+  spawner's stdin/stdout/stderr (kernel32 `SetHandleInformation`) before spawning.
+  After the fix the piped smoke test completes in seconds with 0 leftover procs.
+- CLI integration tests: `tests/common/mod.rs` now holds the shared helpers
+  (temp_project, cae_exe, init_project, controller_info, state_name, start,
+  run_cae, shutdown_controller, wait_until_stopped, kill_controller,
+  ControllerGuard); `cli_start.rs` refactored onto them + a new
+  `detached_controller_does_not_inherit_stdout_pipe` regression test (spawns
+  `cae start` with a piped stdout, asserts the pipe reaches EOF while the
+  controller is still running). New `tests/cli_stop_halt.rs` (9 tests): fresh /
+  uninitialized no-ops; stop-while-running -> INACTIVE + controller self-exit;
+  halt-while-running -> HALTED (+ `--json` shape); stop/halt with a dead
+  controller (taskkill) -> temporary controller records it and exits; halt after
+  graceful stop is a no-op; stop-then-start resumes.
+- Verification: `cargo test --workspace` — 141 tests pass (79 cae-core lib,
+  30 controller_sim, 15 cae-protocol, 3 cli_init, 5 cli_start, 9 cli_stop_halt);
+  `cargo fmt` + `cargo clippy --workspace --all-targets` clean. Hand smoke of the
+  full stop/halt lifecycle on a temp project (fresh no-op -> start -> stop ->
+  start -> halt -> halt no-op) ends HALTED with no leftover controller.
+- Next: T-022 (`cae status`, `cae models`, `cae switch`, `cae cancel-switch`,
+  `cae clients`, `cae logs`, incl. `--json`).

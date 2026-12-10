@@ -5,9 +5,11 @@
 //! the shipped CLI does. One test drives a started controller with a minimal
 //! simulated client to prove continuations are dispatched across tasks.
 
+mod common;
+
+use std::io::Read;
 use std::net::SocketAddr;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -16,89 +18,10 @@ use cae_core::gateway::{self, InboxMsg, Incoming};
 use cae_protocol::messages::{Capabilities, RegisterParams};
 use cae_protocol::PROTOCOL_VERSION;
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
-fn temp_project(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "cae-cli-start-{}-{}-{}",
-        name,
-        std::process::id(),
-        COUNTER.fetch_add(1, Ordering::SeqCst)
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
-/// The compiled `cae` binary for this build (integration-test convention).
-fn cae_exe() -> &'static Path {
-    Path::new(env!("CARGO_BIN_EXE_cae"))
-}
-
-/// Init a project and give it a task list (like a real project would have).
-fn init_project(dir: &Path) {
-    cae_cli::commands::init::run(dir, false).unwrap();
-    std::fs::write(
-        dir.join("TASKS.md"),
-        "# Tasks\n\n- [ ] T-001 first task\n- [ ] T-002 second task\n",
-    )
-    .unwrap();
-}
-
-fn controller_info(dir: &Path) -> Value {
-    let text = std::fs::read_to_string(dir.join(".cae/controller.json"))
-        .unwrap_or_else(|e| panic!("controller.json missing: {e}"));
-    serde_json::from_str(&text).unwrap()
-}
-
-fn state_name(dir: &Path) -> String {
-    let text = std::fs::read_to_string(dir.join(".cae/state.json")).expect("state.json");
-    serde_json::from_str::<Value>(&text).unwrap()["state"]
-        .as_str()
-        .unwrap()
-        .to_string()
-}
-
-fn start(dir: &Path) -> i32 {
-    cae_cli::commands::start::run_with_exe(dir, false, Some(cae_exe())).unwrap()
-}
-
-/// Graceful shutdown via ctl.shutdown, then wait until unreachable.
-fn shutdown_controller(dir: &Path) {
-    if let Ok(op) = cae_cli::operator::Operator::connect(dir, Duration::from_secs(5)) {
-        let _ = op.call("ctl.shutdown", json!({}));
-    }
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while Instant::now() < deadline {
-        if !cae_cli::operator::controller_running(dir) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    panic!("controller still running after shutdown");
-}
-
-/// Ensures the controller is shut down when a test ends — including on
-/// panic — so a failed assertion can never orphan a detached controller
-/// process. Best-effort: never panics (it may run during unwinding).
-struct ControllerGuard {
-    dir: PathBuf,
-}
-
-impl Drop for ControllerGuard {
-    fn drop(&mut self) {
-        if let Ok(op) = cae_cli::operator::Operator::connect(&self.dir, Duration::from_secs(5)) {
-            let _ = op.call("ctl.shutdown", json!({}));
-        }
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while Instant::now() < deadline {
-            if !cae_cli::operator::controller_running(&self.dir) {
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        }
-    }
-}
+use common::{
+    cae_exe, controller_info, init_project, shutdown_controller, start, state_name, temp_project,
+    ControllerGuard,
+};
 
 #[test]
 fn start_spawns_controller_and_reports_running() {
@@ -290,5 +213,79 @@ fn started_controller_dispatches_continuations_to_client() {
 
     shutdown_controller(&dir);
     drop(conn);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Regression test for the detached-controller stdout handle leak.
+///
+/// When `cae start` runs with its stdout connected to a pipe (as in
+/// `cae start | other-tool`, or any harness that captures output), the
+/// detached controller must NOT inherit that pipe. Rust's `Command` spawns
+/// with `bInheritHandles = TRUE`, so without the fix the controller picked
+/// up the spawner's (inheritable) stdout pipe handle — unused, but open —
+/// and kept the pipe's write end alive after `cae start` exited. Any
+/// pipeline consumer then never saw EOF and hung until the controller
+/// terminated. The fix clears the inherit flag on the spawner's standard
+/// handles before spawning.
+#[test]
+fn detached_controller_does_not_inherit_stdout_pipe() {
+    let dir = temp_project("pipe-leak");
+    init_project(&dir);
+    let _guard = ControllerGuard { dir: dir.clone() };
+
+    // Spawn `cae start` with stdout piped, like a pipeline consumer would.
+    let mut child = Command::new(cae_exe())
+        .arg("--project")
+        .arg(&dir)
+        .arg("start")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn cae start");
+
+    // Drain stdout on a helper thread; it reports when the pipe hits EOF.
+    let mut stdout = child.stdout.take().expect("stdout pipe");
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        stdout.read_to_end(&mut buf).ok();
+        let _ = tx.send(String::from_utf8_lossy(&buf).into_owned());
+    });
+
+    // `cae start` exits on its own (it only dispatches ctl.start).
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let status = loop {
+        if let Some(s) = child.try_wait().expect("try_wait") {
+            break s;
+        }
+        assert!(Instant::now() < deadline, "cae start did not exit");
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert!(status.success(), "cae start exited with {status}");
+
+    // The run is authorized: the controller is up and stays up.
+    assert!(
+        cae_cli::operator::controller_running(&dir),
+        "controller should be running after start"
+    );
+
+    // The key assertion: the stdout pipe reaches EOF even though the
+    // controller is still running. If the controller had inherited the
+    // pipe, the write end would stay open and this would time out.
+    let output = rx
+        .recv_timeout(Duration::from_secs(10))
+        .unwrap_or_else(|_| {
+            panic!(
+                "stdout pipe did not reach EOF: the detached controller \
+             inherited the spawner's stdout handle and is keeping the \
+             pipe open"
+            )
+        });
+    assert!(
+        output.contains("CAE started"),
+        "unexpected output: {output}"
+    );
+
+    shutdown_controller(&dir);
     std::fs::remove_dir_all(&dir).ok();
 }

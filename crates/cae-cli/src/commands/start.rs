@@ -6,7 +6,6 @@
 //! the controller, which resumes from persisted state or starts fresh.
 
 use std::path::Path;
-use std::process::{Child, Command as ProcessCommand, Stdio};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -14,10 +13,9 @@ use serde_json::json;
 
 use cae_protocol::messages::StartResult;
 
-use crate::operator::{self, Operator};
+use crate::operator::{self, Operator, STARTUP_TIMEOUT};
+use crate::util::display_path;
 
-/// How long to wait for a freshly spawned controller to become reachable.
-const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
 /// Timeout for the ctl.start call itself.
 const CALL_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -41,7 +39,7 @@ pub fn run_with_exe(project: &Path, json_output: bool, exe_override: Option<&Pat
             Some(p) => p.to_path_buf(),
             None => std::env::current_exe().context("locating the cae executable")?,
         };
-        let mut spawned = spawn_detached(&exe, &project)?;
+        let mut spawned = operator::spawn_detached(&exe, &project)?;
         operator::wait_for_controller(&project, Some(&mut spawned), STARTUP_TIMEOUT)?;
         we_spawned = true;
     }
@@ -81,29 +79,6 @@ pub fn run_with_exe(project: &Path, json_output: bool, exe_override: Option<&Pat
     Ok(0)
 }
 
-/// Spawn `cae --project <dir> __controller` detached from this process.
-fn spawn_detached(exe: &Path, project: &Path) -> Result<Child> {
-    let mut cmd = ProcessCommand::new(exe);
-    cmd.arg("--project")
-        .arg(project)
-        .arg("__controller")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        // Detach: no console, own process group, survives CLI exit.
-        const DETACHED_PROCESS: u32 = 0x0000_0008;
-        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-        cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
-    }
-    let child = cmd
-        .spawn()
-        .with_context(|| format!("spawning the CAE controller ({})", exe.display()))?;
-    Ok(child)
-}
-
 fn print_human(result: &StartResult) {
     println!("CAE started: {}", result.state);
     let next = result.next_task.as_deref().unwrap_or("-");
@@ -112,13 +87,4 @@ fn print_human(result: &StartResult) {
         result.tasks_done, result.tasks_total, next
     );
     println!("  {}", result.detail);
-}
-
-/// Render a path for display, stripping the Windows extended-length prefix.
-fn display_path(p: &Path) -> String {
-    let s = p.display().to_string();
-    match s.strip_prefix(r"\\?\") {
-        Some(stripped) => stripped.to_string(),
-        None => s,
-    }
 }

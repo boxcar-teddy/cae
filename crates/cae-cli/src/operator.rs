@@ -57,6 +57,9 @@ impl Operator {
     }
 }
 
+/// How long to wait for a freshly spawned controller to become ready.
+pub const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
+
 /// True when a controller is running for this project: `controller.json`
 /// exists and its recorded port accepts a connection.
 pub fn controller_running(project: &Path) -> bool {
@@ -67,6 +70,69 @@ pub fn controller_running(project: &Path) -> bool {
             gateway::dial(addr).is_ok()
         }
         _ => false,
+    }
+}
+
+/// Spawn `cae --project <dir> __controller` detached from this process.
+/// The returned `Child` handle is only useful for detecting early exit;
+/// dropping it does not affect the detached process (std never kills on
+/// drop).
+pub fn spawn_detached(exe: &Path, project: &Path) -> Result<Child> {
+    // Before spawning: stop this process's standard handles from leaking
+    // into the detached child (see the function's doc comment).
+    #[cfg(windows)]
+    clear_inheritable_std_handles();
+    let mut cmd = std::process::Command::new(exe);
+    cmd.arg("--project")
+        .arg(project)
+        .arg("__controller")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // Detach: no console, own process group, survives CLI exit.
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+    }
+    let child = cmd
+        .spawn()
+        .with_context(|| format!("spawning the CAE controller ({})", exe.display()))?;
+    Ok(child)
+}
+
+/// Clear the inherit flag from this process's standard handles.
+///
+/// Windows `CreateProcess` with `bInheritHandles = TRUE` (which Rust's
+/// `Command` uses to pass stdio to children) passes *every* inheritable
+/// handle in the parent's table to the child — including handles this
+/// process only inherited from its own spawner. When `cae start` itself
+/// runs inside a pipeline (`cae start | other-tool`, or any tool that
+/// captures output), its stdout is such an inheritable pipe handle; the
+/// detached controller would inherit it (unused, since its stdio is NUL,
+/// but open) and keep the pipe alive. The spawner's pipeline then never
+/// sees EOF and hangs until the controller exits. Clearing the flag on the
+/// three standard handles stops the leak.
+#[cfg(windows)]
+fn clear_inheritable_std_handles() {
+    use std::os::windows::io::AsRawHandle;
+
+    const HANDLE_FLAG_INHERIT: u32 = 0x0000_0001;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn SetHandleInformation(handle: *mut core::ffi::c_void, mask: u32, flags: u32) -> i32;
+    }
+
+    unsafe {
+        for h in [
+            std::io::stdin().as_raw_handle(),
+            std::io::stdout().as_raw_handle(),
+            std::io::stderr().as_raw_handle(),
+        ] {
+            SetHandleInformation(h, HANDLE_FLAG_INHERIT, 0);
+        }
     }
 }
 

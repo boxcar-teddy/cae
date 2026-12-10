@@ -40,6 +40,18 @@ pub enum Command {
     /// and sends the start command.
     Start,
 
+    /// Gracefully stop autonomous execution at the current task boundary.
+    /// Works with the controller running or not; if execution already
+    /// settled, this is a no-op.
+    Stop,
+
+    /// Immediately halt autonomous execution (cancel whatever is running).
+    /// Never waits on the AI; the cancellation outcome is reported honestly
+    /// ("cancellation unconfirmed" when the client does not respond). Works
+    /// with the controller running or not; if execution already settled,
+    /// this is a no-op.
+    Halt,
+
     /// Internal: run the controller loop. Spawned detached by `cae start`;
     /// not part of the public interface.
     #[command(name = "__controller", hide = true)]
