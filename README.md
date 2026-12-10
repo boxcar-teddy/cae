@@ -1,6 +1,6 @@
 <p align="center">
     <a href="https://cae.tedneustaedter.com">
-        <img src="images/cae-logo.png" alt="CAE Logo" width="650">
+        <img src="images/cae-logo.png" alt="CAE Logo" width="400">
     </a>
 </p>
 
