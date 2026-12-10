@@ -1,3 +1,9 @@
+<p align="left">
+    <a href="https://cae.tedneustaedter.com">
+        <img src="images/cae-logo.png" alt="CAE Logo" width="400">
+    </a>
+</p>
+
 # CAE — Continuous Autonomous Execution
 
 CAE is a lightweight, model-independent and client-independent execution controller for
