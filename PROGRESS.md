@@ -305,3 +305,37 @@ This session — controller, gateway and the simulated-client integration suite:
   --workspace --all-targets` clean; 0 leftover cae processes after the runs.
   Hand smoke of all six commands, live and offline, plus `--json` shapes.
 - Next: T-023 (`cae doctor`).
+
+## 2026-12-10 — `cae doctor` (T-023)
+
+- Implemented `cae doctor` (`crates/cae-cli/src/commands/doctor.rs`): diagnosis
+  with the controller running or not, exit codes 0 (ok) / 1 (warnings) /
+  2 (failures), human `[PASS]/[WARN]/[FAIL]` report and `--json`
+  (`source`, `ok`, `exit_code`, `checks[]`, optional `note`).
+- Live path: `ctl.doctor` (controller checks: config, registry, runtime
+  state, project files, task list, controller, client, protocol,
+  capabilities, state consistency), extended with a `registry_vs_client`
+  check via `ctl.models` when a client is connected — the availability check
+  refreshes the registry's availability hints (documented as maintained
+  hints, not execution state). Offline-only checks (client/protocol/
+  capabilities) are omitted when no controller runs.
+- Local path (no controller): config/registry/state.json parsed from disk
+  (corrupt registry or state = FAIL), project files + task list checked,
+  plus offline context: controller absence is PASS when the state is
+  settled or never started, WARN "may have crashed" when the persisted
+  state says execution was active; `state_consistency` applies the offline
+  rules (e.g. halt_requested without HALTING/HALTED).
+- Tests: `crates/cae-cli/tests/cli_doctor.rs` — 7 tests (uninitialized
+  warns/exits 1; healthy never-started passes/exits 0; live without client
+  warns/exits 1 with the expected check names; settled project after
+  graceful stop is healthy offline; dead controller with active state warns;
+  corrupt registry and corrupt state.json each FAIL and exit 2). New shared
+  helper `init_full_project` (all four project files) in tests/common.
+- Verification: `cargo test --workspace` — 161 tests pass (79 cae-core lib,
+  30 controller_sim, 15 cae-protocol, 3 cli_init, 5 cli_start, 9
+  cli_stop_halt, 13 cli_report, 7 cli_doctor); `cargo fmt --all` +
+  `cargo clippy --workspace --all-targets` clean; 0 leftover cae processes.
+  Hand smoke covered all six exit scenarios (uninitialized, healthy, live
+  no-client, settled, crashed controller, corrupt registry/state).
+- Next: T-024 (exit codes and human/machine error conventions applied
+  across all commands).

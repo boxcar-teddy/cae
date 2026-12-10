@@ -34,7 +34,7 @@ without verification. Subtasks are indented.
 - [x] T-020 Implement `cae start` (launch controller if needed, explicit authorization, resume or fresh start); verify with simulated client
 - [x] T-021 Implement `cae stop`, `cae halt` (work with controller running or not; halt never waits on AI); verify
 - [x] T-022 Implement `cae status`, `cae models`, `cae switch <alias>`, `cae cancel-switch`, `cae clients`, `cae logs`; verify output incl. `--json` machine-readable mode
-- [ ] T-023 Implement `cae doctor` (config, files, runtime state, client connection, protocol compatibility, capabilities, model registry vs client, state consistency); meaningful exit codes
+- [x] T-023 Implement `cae doctor` (config, files, runtime state, client connection, protocol compatibility, capabilities, model registry vs client, state consistency); meaningful exit codes
 - [ ] T-024 CLI exit codes and human/machine error output conventions applied across all commands
 
 ## 4. OpenCode plugin

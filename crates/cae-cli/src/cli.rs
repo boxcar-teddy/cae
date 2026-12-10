@@ -74,6 +74,12 @@ pub enum Command {
         after_seq: u64,
     },
 
+    /// Diagnose the CAE installation: config, files, runtime state, client
+    /// connection, protocol, capabilities, model registry vs client, state
+    /// consistency. Works with or without a running controller (local checks
+    /// only, in that case). Exit codes: 0 ok, 1 warnings, 2 failures.
+    Doctor,
+
     /// Gracefully stop autonomous execution at the current task boundary.
     /// Works with the controller running or not; if execution already
     /// settled, this is a no-op.

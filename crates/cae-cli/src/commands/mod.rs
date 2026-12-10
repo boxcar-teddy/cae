@@ -1,6 +1,7 @@
 //! CLI subcommand implementations.
 
 pub mod clients;
+pub mod doctor;
 pub mod init;
 pub mod logs;
 pub mod models_cmd;

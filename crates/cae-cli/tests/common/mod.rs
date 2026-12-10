@@ -41,6 +41,16 @@ pub fn init_project(dir: &Path) {
     .unwrap();
 }
 
+/// Init a project with a task list AND all the project files `cae doctor`
+/// checks for (AGENTS.md, CAE.md, TASKS.md, PROGRESS.md) — a fully healthy
+/// layout.
+pub fn init_full_project(dir: &Path) {
+    init_project(dir);
+    std::fs::write(dir.join("AGENTS.md"), "# AGENTS\n").unwrap();
+    std::fs::write(dir.join("CAE.md"), "# CAE\n").unwrap();
+    std::fs::write(dir.join("PROGRESS.md"), "# PROGRESS\n").unwrap();
+}
+
 pub fn controller_info(dir: &Path) -> Value {
     let text = std::fs::read_to_string(dir.join(".cae/controller.json"))
         .unwrap_or_else(|e| panic!("controller.json missing: {e}"));

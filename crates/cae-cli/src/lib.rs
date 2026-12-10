@@ -53,6 +53,7 @@ pub fn dispatch(cli: &Cli) -> Result<i32> {
         Command::Logs { limit, after_seq } => {
             commands::logs::run(&cli.project, *limit, *after_seq, cli.json)
         }
+        Command::Doctor => commands::doctor::run(&cli.project, cli.json),
         Command::Controller => {
             // Internal detached-controller mode: run the decision loop until
             // the controller settles (or is shut down). Blocks here.
