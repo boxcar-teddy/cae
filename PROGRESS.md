@@ -37,5 +37,10 @@ Newest entries at the bottom.
   - D5 V1 OpenCode plugins are not supported by the CAE plugin (targets V2, OpenCode >= 2.x).
 - Created TASKS.md with the full ordered task list (T-001..T-039).
 - Next: T-001 workspace scaffold.
+- T-001 done: Cargo workspace (cae-protocol, cae-core, cae-cli) builds (`cargo build --workspace`, 15.8s).
+- T-002 done: cae-protocol complete — JSON-RPC 2.0 envelopes + app error codes, capability
+  negotiation struct, all client directive and ctl.* payload types, case-insensitive command
+  parser (alias case preserved; fixed a bug the tests caught where uppercasing destroyed alias
+  case). 15 unit tests pass (`cargo test -p cae-protocol`).
 - Note: the CAE website (index.php + cae-logo.png) now lives in the separate sibling project
   `C:\code\sooke-software\cae-website` (own git repo). It is preserved and not part of this repo.

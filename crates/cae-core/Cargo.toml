@@ -1,0 +1,18 @@
+[package]
+name = "cae-core"
+description = "CAE continuous autonomous execution controller core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+cae-protocol = { path = "../cae-protocol" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+chrono = { workspace = true }
+
+[dev-dependencies]

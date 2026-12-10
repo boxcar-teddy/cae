@@ -6,12 +6,12 @@ without verification. Subtasks are indented.
 
 ## 1. Foundation
 
-- [ ] T-001 Create Cargo workspace with crates cae-protocol, cae-core, cae-cli; verify `cargo build` succeeds
-- [ ] T-002 Write cae-protocol message types (JSON-RPC 2.0 envelopes, client interface methods, capability negotiation, protocol version constant); unit-test serde round-trips
-- [ ] T-003 Implement cae-core state machine (INACTIVE, RUNNING, STOPPING, HALTING, HALTED, SWITCHING, BLOCKED, COMPLETED) with validated transitions, persisted reasons; unit-test every legal and illegal transition
-- [ ] T-004 Implement persistent runtime store (`.cae/` dir: config.toml, state.json, models.toml, handover.json, events.jsonl, checkpoints/, controller.json, controller.lock) with atomic writes and corruption recovery; unit-test
-- [ ] T-005 Implement configuration and model registry loading/merging (defaults + user config), including example Qwen4 aliases; unit-test
-- [ ] T-006 Implement TASKS.md parsing (checkbox tasks, IDs, completion state, content hashing for progress detection); unit-test
+- [x] T-001 Create Cargo workspace with crates cae-protocol, cae-core, cae-cli; verify `cargo build` succeeds
+- [x] T-002 Write cae-protocol message types (JSON-RPC 2.0 envelopes, client interface methods, capability negotiation, protocol version constant); unit-test serde round-trips
+- [x] T-003 Implement cae-core state machine (INACTIVE, RUNNING, STOPPING, HALTING, HALTED, SWITCHING, BLOCKED, COMPLETED) with validated transitions, persisted reasons; unit-test every legal and illegal transition
+- [x] T-004 Implement persistent runtime store (`.cae/` dir: config.toml, state.json, models.toml, handover.json, events.jsonl, checkpoints/, controller.json, controller.lock) with atomic writes and corruption recovery; unit-test
+- [x] T-005 Implement configuration and model registry loading/merging (defaults + user config), including example Qwen4 aliases; unit-test
+- [x] T-006 Implement TASKS.md parsing (checkbox tasks, IDs, completion state, content hashing for progress detection); unit-test
 - [ ] T-007 Implement event log (events.jsonl append, rotation cap) and status aggregation; unit-test
 
 ## 2. Controller runtime
