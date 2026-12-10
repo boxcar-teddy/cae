@@ -1,4 +1,4 @@
-<p align="center">
+<p align="left">
     <a href="https://cae.tedneustaedter.com">
         <img src="images/cae-logo.png" alt="CAE Logo" width="400">
     </a>
