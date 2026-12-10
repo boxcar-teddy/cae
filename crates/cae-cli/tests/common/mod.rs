@@ -134,6 +134,16 @@ pub fn kill_controller(dir: &Path) {
 /// Ensures the controller is shut down when a test ends — including on
 /// panic — so a failed assertion can never orphan a detached controller
 /// process. Best-effort: never panics (it may run during unwinding).
+///
+/// CONTRACT: the guard's shutdown needs `.cae/controller.json`, which lives
+/// inside the project directory. A test must therefore not delete the
+/// project directory while a controller may still be running. The proven
+/// pattern (used by every suite here): create the guard before `start()` so
+/// the panic path is covered, then stop the controller explicitly
+/// (`shutdown_controller`, or the command under test) *before*
+/// `remove_dir_all` in the happy path. If the directory is deleted first,
+/// the guard finds no controller.json and silently gives up — orphaning the
+/// controller, which then holds any inherited stdio pipe handles open.
 pub struct ControllerGuard {
     pub dir: PathBuf,
 }

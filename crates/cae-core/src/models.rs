@@ -10,7 +10,7 @@ use std::fs;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
-use cae_protocol::messages::ModelRef;
+use cae_protocol::messages::{ModelInfo, ModelRef};
 
 use crate::store::Store;
 
@@ -181,6 +181,26 @@ impl ModelRegistry {
     }
 }
 
+/// Map a registry entry onto the wire type reported by `ctl.models` and
+/// rendered by `cae models`.
+///
+/// `available` follows the documented contract: `Some(true)` when the client
+/// reported the model as available, `Some(false)` when the client reported it
+/// missing, `None` when availability was never checked (unverified).
+pub fn model_info(entry: &ModelEntry) -> ModelInfo {
+    ModelInfo {
+        model: entry.model_ref(),
+        available: entry.availability.and_then(|a| match a {
+            Availability::Verified => Some(true),
+            Availability::Unavailable => Some(false),
+            Availability::Unverified => None,
+        }),
+        context_capacity: entry.context_capacity,
+        output_capacity: entry.output_capacity,
+        capabilities: entry.capabilities.clone(),
+    }
+}
+
 /// Load the registry. `None` when the file does not exist.
 pub fn load_registry(store: &Store) -> Result<Option<ModelRegistry>> {
     let path = store.models_path();
@@ -243,6 +263,33 @@ mod tests {
         assert!(reg.get("qwen4_q8").is_none());
         assert_eq!(reg.get_fuzzy("qwen4_q8").unwrap().alias, "Qwen4_Q8");
         assert_eq!(reg.get_fuzzy("QWEN4_BF16").unwrap().alias, "Qwen4_BF16");
+    }
+
+    #[test]
+    fn model_info_maps_availability() {
+        let mut entry = ModelEntry {
+            alias: "x".into(),
+            display_name: None,
+            provider: "p".into(),
+            model_id: "i".into(),
+            context_capacity: None,
+            output_capacity: None,
+            capabilities: None,
+            availability: None,
+            notes: None,
+        };
+        // Never checked: availability is unknown (None), not "false".
+        assert_eq!(model_info(&entry).available, None);
+
+        entry.availability = Some(Availability::Verified);
+        assert_eq!(model_info(&entry).available, Some(true));
+
+        entry.availability = Some(Availability::Unavailable);
+        assert_eq!(model_info(&entry).available, Some(false));
+
+        // Unverified stored explicitly also maps to unknown.
+        entry.availability = Some(Availability::Unverified);
+        assert_eq!(model_info(&entry).available, None);
     }
 
     #[test]

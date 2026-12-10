@@ -41,7 +41,7 @@ use cae_protocol::PROTOCOL_VERSION;
 use crate::config::{self, Config};
 use crate::engine::{self, Decision, EngineContext};
 use crate::gateway::{self, Connection, InboxMsg, Incoming, Listener};
-use crate::models::{self, ModelEntry, ModelRegistry};
+use crate::models::{self, ModelRegistry};
 use crate::prompt::build_continuation_prompt;
 use crate::state::{self, ExecutionState};
 use crate::store::{self, now_rfc3339, ControllerInfo, Handover, RuntimeState, Store, StoreError};
@@ -1929,7 +1929,12 @@ impl Controller {
             }
         }
         let result = m::ModelsResult {
-            models: self.registry.models.iter().map(model_info).collect(),
+            models: self
+                .registry
+                .models
+                .iter()
+                .map(models::model_info)
+                .collect(),
             active: self.state.active_model.clone(),
             pending_switch: self.state.pending_switch.clone(),
             availability_checked,
@@ -2374,20 +2379,6 @@ impl Controller {
     }
 }
 
-fn model_info(entry: &ModelEntry) -> m::ModelInfo {
-    m::ModelInfo {
-        model: entry.model_ref(),
-        available: entry.availability.map(|a| match a {
-            models::Availability::Verified => true,
-            models::Availability::Unavailable => false,
-            models::Availability::Unverified => false,
-        }),
-        context_capacity: entry.context_capacity,
-        output_capacity: entry.output_capacity,
-        capabilities: entry.capabilities.clone(),
-    }
-}
-
 /// Generate a connection token (32 hex chars from hashed process/time/stack
 /// entropy). Not cryptographic; it gates a loopback-only interface whose real
 /// boundary is the local machine. Documented limitation.
@@ -2422,22 +2413,5 @@ mod tests {
         let b = generate_token();
         assert_eq!(a.len(), 32);
         assert_ne!(a, b);
-    }
-
-    #[test]
-    fn model_info_maps_availability() {
-        let entry = ModelEntry {
-            alias: "x".into(),
-            display_name: None,
-            provider: "p".into(),
-            model_id: "i".into(),
-            context_capacity: None,
-            output_capacity: None,
-            capabilities: None,
-            availability: Some(models::Availability::Verified),
-            notes: None,
-        };
-        let info = model_info(&entry);
-        assert_eq!(info.available, Some(true));
     }
 }

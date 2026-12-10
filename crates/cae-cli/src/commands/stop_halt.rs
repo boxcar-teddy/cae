@@ -24,11 +24,11 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use serde_json::{json, Value};
 
-use cae_core::state::ExecutionState;
-use cae_core::store::{RuntimeState, Store};
+use cae_core::store::Store;
 use cae_protocol::messages::{AckResult, HaltResult};
 
 use crate::operator::{self, Operator, STARTUP_TIMEOUT};
+use crate::persisted;
 use crate::util::display_path;
 
 /// Timeout for the ctl.stop RPC.
@@ -68,7 +68,7 @@ fn execute(project: &Path, json_output: bool, halt: bool) -> Result<i32> {
     // No controller. Decide between "nothing to do" and spawning a
     // temporary controller to record the request durably.
     let store = Store::open(&project);
-    let Some(state) = load_persisted_state(&store)? else {
+    let Some(state) = persisted::load_persisted_state(&store)? else {
         // No state.json: either CAE never ran here at all, or the project
         // is initialized but has never been started (its effective state
         // is INACTIVE). Either way there is nothing to stop or halt.
@@ -87,7 +87,7 @@ fn execute(project: &Path, json_output: bool, halt: bool) -> Result<i32> {
         let note = format!("CAE has not been run in this project; nothing to {action}.");
         return report_noop(&project, &note, None, "not initialized", json_output, halt);
     };
-    if is_settled(&state.state) {
+    if persisted::is_settled(&state.state) {
         let note = format!(
             "CAE is not running (state: {}); nothing to {action}.",
             state.state
@@ -143,29 +143,6 @@ fn deliver(op: &Operator, halt: bool) -> Result<Delivered> {
         let r: AckResult = op.call_typed("ctl.stop", json!({}))?;
         Ok(Delivered::Stop(r))
     }
-}
-
-/// States in which nothing is executing: no controller is needed to honor
-/// stop/halt, and both commands are no-ops.
-fn is_settled(state: &ExecutionState) -> bool {
-    matches!(
-        state,
-        ExecutionState::Inactive
-            | ExecutionState::Halted
-            | ExecutionState::Completed
-            | ExecutionState::Blocked
-    )
-}
-
-fn load_persisted_state(store: &Store) -> Result<Option<RuntimeState>> {
-    let path = store.state_path();
-    if !path.exists() {
-        return Ok(None);
-    }
-    let state = store
-        .load_state()
-        .with_context(|| format!("reading {}", path.display()))?;
-    Ok(Some(state))
 }
 
 fn report_delivered(

@@ -243,3 +243,65 @@ This session — controller, gateway and the simulated-client integration suite:
   start -> halt -> halt no-op) ends HALTED with no leftover controller.
 - Next: T-022 (`cae status`, `cae models`, `cae switch`, `cae cancel-switch`,
   `cae clients`, `cae logs`, incl. `--json`).
+
+## 2026-12-10 — Reporting and switch-control commands (T-022)
+
+- Implemented six commands in cae-cli (`src/commands/`): `status.rs`,
+  `models_cmd.rs`, `switch_cmd.rs` (switch + cancel-switch), `clients.rs`,
+  `logs.rs`. New shared `src/persisted.rs` (`load_persisted_state`,
+  `is_settled`, `is_uninitialized`); stop_halt.rs refactored onto it.
+- Design — read-only commands work with the controller running or not:
+  - `cae status` / `cae models` / `cae clients`: live (`ctl.status` /
+    `ctl.models` / `ctl.clients`) when a controller is running; otherwise
+    reconstructed from `.cae/state.json` + fresh files (task list parse,
+    `models.toml`), labelled `source: "live" | "persisted" | "none"` in JSON
+    and noted in human output. Never-started / uninitialized projects get a
+    distinct note (`status` JSON `source: "none"`, `status: null`).
+  - `cae logs`: always read locally from `.cae/events.jsonl` — the controller
+    appends events immediately (not buffered behind state flushes), so the
+    file is identical to `ctl.logs` and this works with no controller at all.
+    `--limit` / `--after-seq` mirror the RPC params.
+- Design — switch control:
+  - `cae switch <alias>` requires a running controller (a queued switch with
+    nothing to commit it at a boundary is never honored): without one it is a
+    clear error (exit 1) telling the operator to `cae start` first, including
+    the persisted state when known. Controller refusals (unknown alias,
+    client reports the model unavailable, no active execution) surface as
+    RPC errors, exit 1; nothing is silently substituted.
+  - `cae cancel-switch` follows the stop/halt durability principle: with a
+    controller running it delivers `ctl.cancel_switch`; without one but with
+    a pending switch persisted (controller died) it spawns a temporary
+    controller, records the cancellation, and shuts it down; with no pending
+    switch it is a documented no-op (exit 0).
+- Wire semantics fix: `ModelInfo.available` documented as "None when
+  availability could not be checked", but the controller mapped
+  `Unverified -> Some(false)`. Moved the mapping into `models.rs` as
+  `pub fn model_info` (shared by controller and CLI) and fixed it:
+  `Unverified -> None`, `Verified -> Some(true)`, `Unavailable -> Some(false)`.
+  Existing sim tests only assert the checked cases, so they are unaffected;
+  the unit test moved to models.rs now covers all three states.
+- Test-infrastructure bug found and fixed: the new cli_report tests deleted
+  the project directory *before* the `ControllerGuard`'s Drop ran, so the
+  guard found no `controller.json` and silently gave up — orphaning five
+  controllers that held inherited stdout pipe handles open; the test pipeline
+  then hung on EOF (tests themselves had passed in ~7s). Fixed to the pattern
+  the earlier suites already used: guard created before `start()`, explicit
+  `shutdown_controller` before `remove_dir_all`; the guard's doc comment now
+  spells out this contract. (cli_start/cli_stop_halt were audited and are
+  safe — they always stop the controller before cleanup.)
+- Tests: `crates/cae-cli/tests/cli_report.rs` — 13 tests: status offline
+  (uninitialized / never started / persisted-after-shutdown) and live
+  (RUNNING, task counts); models offline (3 seeded entries, `available` null
+  while unverified) and live (availability_checked false without a client);
+  clients offline+live; logs with `--limit` and `--after-seq`; switch refused
+  without a controller; live switch queues (state.json + models show the
+  pending switch) then cancel-switch clears it; unknown alias surfaces the
+  RPC error with nothing queued; cancel-switch through a temporary controller
+  after a hard-killed controller (and the temp controller does not linger);
+  cancel-switch no-op without a pending switch.
+- Verification: `cargo test --workspace` — 154 tests pass (79 cae-core lib,
+  30 controller_sim, 15 cae-protocol, 3 cli_init, 5 cli_start, 9
+  cli_stop_halt, 13 cli_report); `cargo fmt --all` + `cargo clippy
+  --workspace --all-targets` clean; 0 leftover cae processes after the runs.
+  Hand smoke of all six commands, live and offline, plus `--json` shapes.
+- Next: T-023 (`cae doctor`).

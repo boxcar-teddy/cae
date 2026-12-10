@@ -40,6 +40,40 @@ pub enum Command {
     /// and sends the start command.
     Start,
 
+    /// Report execution status (live when a controller is running, otherwise
+    /// the persisted state). Read-only.
+    Status,
+
+    /// List registered models, the active selection and any pending switch.
+    /// With a controller running, availability is checked against the client.
+    Models,
+
+    /// Request a model switch at the next task boundary. Requires a running
+    /// controller and an active execution; the switch commits at the next
+    /// task boundary (never silently substitutes a different model).
+    Switch {
+        /// Registry alias of the target model (see `cae models`).
+        alias: String,
+    },
+
+    /// Cancel a pending (not yet committed) model switch. Works with the
+    /// controller running or not; a no-op when no switch is pending.
+    CancelSwitch,
+
+    /// List connected clients and the last known client. Read-only.
+    Clients,
+
+    /// Show the controller event log (.cae/events.jsonl). Read-only; works
+    /// with or without a running controller.
+    Logs {
+        /// Maximum number of events to show (newest last). 0 = all.
+        #[arg(long, default_value_t = 0)]
+        limit: u32,
+        /// Show only events after this sequence number (for polling).
+        #[arg(long, default_value_t = 0)]
+        after_seq: u64,
+    },
+
     /// Gracefully stop autonomous execution at the current task boundary.
     /// Works with the controller running or not; if execution already
     /// settled, this is a no-op.
