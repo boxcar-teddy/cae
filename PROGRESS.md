@@ -119,3 +119,24 @@ This session — controller, gateway and the simulated-client integration suite:
 - Verification: `cargo test --workspace` — 122 tests pass (78 cae-core lib, 29 controller_sim,
   15 cae-protocol); `cargo fmt --all` clean; `cargo clippy --workspace --all-targets` clean.
 - Next: T-019..T-024 (cae-cli), then the OpenCode plugin (T-025..T-032), then real acceptance (T-034).
+
+## 2026-12-10 — CLI phase begins (T-019)
+
+- T-019 done: `cae init`. Restructured cae-cli into a lib+bin crate (`src/lib.rs` exposes
+  `cli`/`commands` + `run`/`dispatch`; `src/main.rs` is a thin `process::exit(cae_cli::run())`) so
+  commands are integration-testable without shelling out. clap derive skeleton with global
+  `--project <DIR>` (default ".") and `--json` flags.
+- `cae init` behavior: canonicalize the project dir; detect a running controller (lock check via
+  `.cae/controller.json` + dial); `ensure_layout()`; write default `config.toml` only when absent
+  (never overwrite user config); seed `models.toml` example aliases only when absent; append an
+  `init` event only when no controller is running (events.jsonl single-writer rule). Human and JSON
+  output; exit code 0.
+- The optional "install OpenCode plugin into `.opencode/plugins/`" part of T-019 is deferred to
+  T-025: the plugin package does not exist yet, so there is nothing to install. Everything else in
+  T-019 is implemented and verified.
+- Verification: 3 new integration tests (`crates/cae-cli/tests/cli_init.rs`) — fresh init creates
+  layout+config+registry (config parses, `Qwen4_Q4` alias seeded), re-init is idempotent and
+  preserves a user-modified config byte-for-byte, JSON mode runs cleanly. Also verified by hand
+  against a temp project (fresh, idempotent, `--json`). `cargo test --workspace`: 125 pass;
+  `cargo fmt` + `cargo clippy --workspace --all-targets` clean.
+- Next: T-020 (`cae start` — launch detached controller if needed, then `ctl.start`).

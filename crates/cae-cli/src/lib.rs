@@ -1,0 +1,41 @@
+//! cae-cli library: command-line interface for the CAE execution controller.
+//!
+//! Split into a library and a thin binary so commands can be exercised by
+//! integration tests without shelling out to the compiled executable.
+
+pub mod cli;
+pub mod commands;
+
+use anyhow::Result;
+use clap::Parser;
+use serde_json::json;
+
+use cli::{Cli, Command};
+
+/// Parse argv and dispatch; returns the process exit code.
+pub fn run() -> i32 {
+    let cli = Cli::parse();
+    match dispatch(&cli) {
+        Ok(code) => code,
+        Err(e) => {
+            if cli.json {
+                let payload = json!({ "error": format!("{e:#}") });
+                eprintln!(
+                    "{}",
+                    serde_json::to_string(&payload)
+                        .unwrap_or_else(|_| "{\"error\":\"...\"}".into())
+                );
+            } else {
+                eprintln!("error: {e:#}");
+            }
+            1
+        }
+    }
+}
+
+/// Dispatch a parsed CLI invocation; returns the process exit code.
+pub fn dispatch(cli: &Cli) -> Result<i32> {
+    match &cli.command {
+        Command::Init => commands::init::run(&cli.project, cli.json),
+    }
+}

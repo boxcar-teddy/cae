@@ -17,19 +17,18 @@ model:
 
 task:
   current: null
-  last_completed: T-018
-  next: T-019
+  last_completed: T-019
+  next: T-020
 
 blockers: []
-last_updated: 2026-12-10T18:30:00Z
+last_updated: 2026-12-10T19:00:00Z
 ```
 
 ## Notes
 
 - Autonomous execution for this project has not been started (INACTIVE).
 - Research phase completed; see PROGRESS.md and docs/opencode-integration-notes.md.
-- Controller runtime complete and verified against a simulated client (T-003..T-018, T-033):
-  gateway transport, decision loop, STOP/HALT/STATUS/MODELS/SWITCH semantics, limits, restart
-  recovery, graceful shutdown. 122 workspace tests pass; fmt + clippy clean. See PROGRESS.md.
+- Controller runtime complete and verified against a simulated client (T-003..T-018, T-033).
+- CLI phase begun: `cae init` implemented and tested (T-019). cae-cli is now a lib+bin crate.
 - These are simulated-client tests, not real OpenCode verification; that is T-034.
-- Next: T-019..T-024 (cae-cli commands), then the OpenCode plugin (T-025..T-032).
+- Next: T-020..T-024 (remaining cae-cli commands), then the OpenCode plugin (T-025..T-032).
