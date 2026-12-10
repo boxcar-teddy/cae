@@ -51,21 +51,21 @@ pub fn build_continuation_prompt(
         .map(|i| format!("{i} — "))
         .unwrap_or_default();
     p.push_str(&format!(
-        "{}2. Next task: {}{}\n",
+        "{} Next task: {}{}\n",
         if next.section.is_some() { "3." } else { "2." },
         id_part,
         next.text
     ));
     p.push_str(&format!(
-        "{}3. Implement it and run the required tests/validation.\n",
+        "{} Implement it and run the required tests/validation.\n",
         if next.section.is_some() { "4." } else { "3." }
     ));
     p.push_str(&format!(
-        "{}4. Update TASKS.md (mark the task complete only if verified), PROGRESS.md and CAE.md.\n",
+        "{} Update TASKS.md (mark the task complete only if verified), PROGRESS.md and CAE.md.\n",
         if next.section.is_some() { "5." } else { "4." }
     ));
     p.push_str(&format!(
-        "{}5. Then continue automatically with the next eligible task. Remaining after this one: {}\n",
+        "{} Then continue automatically with the next eligible task. Remaining after this one: {}\n",
         if next.section.is_some() { "6." } else { "5." },
         remaining_tasks.saturating_sub(1)
     ));
@@ -119,6 +119,28 @@ mod tests {
         assert!(p.contains("Section A"));
         assert!(p.contains("do not stop"));
         assert!(!p.contains("Attempt 2"));
+    }
+
+    #[test]
+    fn steps_are_numbered_exactly_once() {
+        let (_list, next) = fixture();
+        // The fixture task sits in a section, so the section line is step 2
+        // and the following steps shift by one.
+        let p = build_continuation_prompt(&next, "", 1, 3, 2, false, None, &Config::default());
+        for step in [
+            "1. Read CAE.md",
+            "2. Current section: Section A",
+            "3. Next task: T-002",
+            "4. Implement it",
+            "5. Update TASKS.md",
+            "6. Then continue automatically",
+        ] {
+            assert!(p.contains(step), "missing step {step:?}:\n{p}");
+        }
+        // No doubled numbering ("3.2.", "4.3.", ...).
+        for doubled in [".2.", ".3.", ".4.", ".5."] {
+            assert!(!p.contains(doubled), "doubled step number {doubled}:\n{p}");
+        }
     }
 
     #[test]

@@ -5,6 +5,7 @@
 
 pub mod cli;
 pub mod commands;
+pub mod operator;
 
 use anyhow::Result;
 use clap::Parser;
@@ -37,5 +38,13 @@ pub fn run() -> i32 {
 pub fn dispatch(cli: &Cli) -> Result<i32> {
     match &cli.command {
         Command::Init => commands::init::run(&cli.project, cli.json),
+        Command::Start => commands::start::run(&cli.project, cli.json),
+        Command::Controller => {
+            // Internal detached-controller mode: run the decision loop until
+            // the controller settles (or is shut down). Blocks here.
+            let mut controller = cae_core::controller::Controller::prepare(&cli.project)?;
+            controller.run()?;
+            Ok(0)
+        }
     }
 }

@@ -118,6 +118,10 @@ pub struct Controller {
     /// a settled state this ends the controller process.
     settle_exit: bool,
     controller_started: Instant,
+    /// Startup grace: without a start command the controller exits after this
+    /// (spec: never run unattended). Overridable in tests via
+    /// [`Controller::set_startup_grace`].
+    startup_grace: Duration,
     resume_after_switch: bool,
     shutdown: bool,
     exit_reason: Option<String>,
@@ -289,6 +293,7 @@ impl Controller {
             continuation_accepted_at: None,
             settle_exit: false,
             controller_started: Instant::now(),
+            startup_grace: STARTUP_GRACE,
             resume_after_switch: false,
             shutdown: false,
             exit_reason: None,
@@ -375,7 +380,13 @@ impl Controller {
             return true;
         }
         // Never run unattended without being started.
-        !self.run_ever_started && self.controller_started.elapsed() > STARTUP_GRACE
+        !self.run_ever_started && self.controller_started.elapsed() > self.startup_grace
+    }
+
+    /// Override the startup grace period. Test hook: the production value is
+    /// [`STARTUP_GRACE`]; tests shorten it to verify grace behavior quickly.
+    pub fn set_startup_grace(&mut self, grace: Duration) {
+        self.startup_grace = grace;
     }
 
     /// Flush state, release controller.json, close connections, log exit.
@@ -1530,6 +1541,13 @@ impl Controller {
                 )
             }
             ExecutionState::Running | ExecutionState::Switching => {
+                // The run is authorized (it is running, or was before a
+                // restart). Mark it started so a controller that resumed a
+                // persisted run does not exit on the startup grace.
+                self.run_ever_started = true;
+                if self.run_started.is_none() {
+                    self.run_started = Some(Instant::now());
+                }
                 let tasks = self.parse_tasks_fresh();
                 return self.respond_ok(
                     conn_id,

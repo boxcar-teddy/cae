@@ -1480,3 +1480,52 @@ fn restart_reconciles_switching_to_blocked() {
     let _ = ctl2.join();
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn resumed_start_survives_startup_grace() {
+    let dir = temp_project("grace-resume");
+    // First run: start, then shut down. The run was authorized, so the
+    // persisted state stays RUNNING; only the controller process exits.
+    let ctl = spawn_controller(&dir);
+    let op = Operator::new(&dir);
+    op.ok("ctl.start", json!({}));
+    op.shutdown();
+    assert!(wait_for_controller_exit(&dir, Duration::from_secs(10)));
+    let _ = ctl.join();
+    assert_eq!(
+        state_name(&dir),
+        "RUNNING",
+        "shutdown must not settle the run"
+    );
+
+    // Restart with a very short startup grace. A `ctl.start` against the
+    // resumed (already RUNNING) run must mark the run as started — otherwise
+    // the controller exits on the grace despite the authorized run.
+    let mut controller = Controller::prepare(&dir).expect("prepare resumed controller");
+    controller.set_startup_grace(Duration::from_secs(1));
+    let ctl2 = std::thread::spawn(move || controller.run().expect("resumed controller run"));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline && !dir.join(".cae/controller.json").exists() {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        dir.join(".cae/controller.json").exists(),
+        "resumed controller ready"
+    );
+
+    let op2 = Operator::new(&dir);
+    let res = op2.ok("ctl.start", json!({}));
+    assert_eq!(res["state"], "RUNNING");
+    assert!(
+        res["detail"].as_str().unwrap_or("").contains("already"),
+        "resumed run reports already-running: {res}"
+    );
+
+    // Outlive the (short) grace: the controller must still be serving.
+    std::thread::sleep(Duration::from_millis(2500));
+    op2.ok("ctl.ping", json!({}));
+
+    op2.shutdown();
+    let _ = ctl2.join();
+    std::fs::remove_dir_all(&dir).ok();
+}

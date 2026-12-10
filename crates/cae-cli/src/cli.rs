@@ -34,4 +34,14 @@ pub enum Command {
     /// default configuration and seed the model registry (existing files are
     /// never overwritten), and report any running controller.
     Init,
+
+    /// Start (or resume) autonomous execution. This is the explicit user
+    /// authorization CAE requires to run: it spawns the controller if needed
+    /// and sends the start command.
+    Start,
+
+    /// Internal: run the controller loop. Spawned detached by `cae start`;
+    /// not part of the public interface.
+    #[command(name = "__controller", hide = true)]
+    Controller,
 }

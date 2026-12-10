@@ -140,3 +140,52 @@ This session — controller, gateway and the simulated-client integration suite:
   against a temp project (fresh, idempotent, `--json`). `cargo test --workspace`: 125 pass;
   `cargo fmt` + `cargo clippy --workspace --all-targets` clean.
 - Next: T-020 (`cae start` — launch detached controller if needed, then `ctl.start`).
+
+## 2026-12-10 — `cae start` (T-020)
+
+- T-020 done: `cae start`. New `operator` module in cae-cli: reads
+  `.cae/controller.json`, dials the loopback controller, `ctl.auth`, then `ctl.*`
+  calls (`call`/`call_typed`); plus `controller_running`, `wait_for_controller`
+  (also watches the spawned child so an early controller death fails fast),
+  `try_shutdown` (best-effort cleanup).
+- `cae start` behavior: canonicalize project; if no controller running, spawn a
+  detached one (`cae --project <dir> __controller`, Windows DETACHED_PROCESS |
+  CREATE_NEW_PROCESS_GROUP, null stdio) and wait for readiness (30s); then send
+  `ctl.start` — the explicit user authorization. If the start call fails after
+  we spawned, best-effort `ctl.shutdown` so we never leave an unauthorized
+  controller running. Hidden `__controller` subcommand runs
+  `Controller::prepare` + `run()` (the detached controller loop).
+- **Bug found and fixed (resume path)**: `cmd_start`'s `Running | Switching`
+  branch returned "already RUNNING" *before* setting `run_ever_started`, so a
+  controller restarted against a persisted RUNNING state exited after the 300s
+  startup grace despite an authorized run. Now the branch marks the run started
+  (and baselines `run_started`). Regression test `resumed_start_survives_
+  startup_grace` (controller_sim): verified to FAIL without the fix (controller
+  exits on grace; `ctl.ping` gets connection-closed) and PASS with it. To keep
+  it fast, the startup grace is now an injectable field
+  (`Controller::set_startup_grace`, test hook; default unchanged at 300s).
+- **Bug found and fixed (prompt formatting)**: the continuation prompt's step
+  list embedded literal step numbers next to computed ones ("{}2. Next task"),
+  producing doubled numbering ("3.2. Next task", "4.3. Implement", ...) whenever
+  the task had a section. Fixed the format strings; new unit test
+  `steps_are_numbered_exactly_once` asserts each step number appears exactly
+  once (and no ".N." doubling).
+- Test-harness lesson: a failed CLI test once orphaned its detached controller
+  (no shutdown after panic), which hung the shell command. Tests now hold a
+  `ControllerGuard` (Drop = best-effort `ctl.shutdown`), so no assertion can
+  leak a controller process.
+- CLI integration tests (`crates/cae-cli/tests/cli_start.rs`, 4 tests, driving
+  the real `CARGO_BIN_EXE_cae` binary): fresh start spawns controller + RUNNING;
+  second start is idempotent (same pid/port, "already RUNNING"); start resumes a
+  persisted RUNNING run with a new controller process; and a started controller
+  drives a minimal simulated client end-to-end: idle -> `client.continue` for
+  T-001, TASKS.md updated as a real agent would, idle -> `client.continue` for
+  T-002 — autonomous progression with no user input in between.
+- Also verified by hand: `cae start` on a temp project prints the human report
+  ("CAE started: RUNNING / tasks: 0 of 2 complete, next: T-001 / running;
+  waiting for client connection"), writes controller.json, and a second start
+  reports "already RUNNING".
+- Verification: `cargo test --workspace` — 131 tests pass (79 cae-core lib,
+  30 controller_sim, 15 cae-protocol, 3 cli_init, 4 cli_start); `cargo fmt` +
+  `cargo clippy --workspace --all-targets` clean.
+- Next: T-021 (`cae stop`, `cae halt`).

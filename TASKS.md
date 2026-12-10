@@ -31,7 +31,7 @@ without verification. Subtasks are indented.
 ## 3. CLI
 
 - [x] T-019 Implement `cae init` (create .cae/, config, model registry, lock check; optionally install OpenCode plugin into project `.opencode/plugins/`); verify against a temp project
-- [ ] T-020 Implement `cae start` (launch controller if needed, explicit authorization, resume or fresh start); verify with simulated client
+- [x] T-020 Implement `cae start` (launch controller if needed, explicit authorization, resume or fresh start); verify with simulated client
 - [ ] T-021 Implement `cae stop`, `cae halt` (work with controller running or not; halt never waits on AI); verify
 - [ ] T-022 Implement `cae status`, `cae models`, `cae switch <alias>`, `cae cancel-switch`, `cae clients`, `cae logs`; verify output incl. `--json` machine-readable mode
 - [ ] T-023 Implement `cae doctor` (config, files, runtime state, client connection, protocol compatibility, capabilities, model registry vs client, state consistency); meaningful exit codes
