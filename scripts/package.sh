@@ -38,6 +38,11 @@ for arg in "$@"; do
     esac
 done
 
+# --- refresh the project version (every build bumps the build number; the
+# --- VERSION file at the repo root is the authoritative record) -------------
+sh "$SCRIPT_DIR/update-version.sh"
+VERSION_FULL="$(cat VERSION)"
+
 # --- versions and identity ---------------------------------------------------
 VERSION="$(sed -n '/\[workspace\.package\]/,/^\[/s/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -1)"
 [ -n "$VERSION" ] || { echo "cannot read workspace version from Cargo.toml" >&2; exit 1; }
@@ -59,10 +64,10 @@ esac
 PLATFORM="$OS-$ARCH"
 
 DIST="$REPO_ROOT/dist"
-PKG="$DIST/cae-$VERSION-$PLATFORM"
+PKG="$DIST/cae-$VERSION_FULL-$PLATFORM"
 ARCHIVE="$PKG.tar.gz"
 
-echo "CAE $VERSION (plugin $PLUGIN_VERSION, commit $COMMIT) -> $PLATFORM"
+echo "CAE $VERSION_FULL (plugin $PLUGIN_VERSION, commit $COMMIT) -> $PLATFORM"
 
 # --- optional tests ------------------------------------------------------------
 if [ "$WITH_TESTS" = "1" ]; then
@@ -93,12 +98,12 @@ for f in package.json package-lock.json tsconfig.json README.md; do
 done
 
 cp -R templates specification docs "$PKG/"
-cp README.md "$PKG/"
+cp README.md VERSION "$PKG/"
 
 BIN_HASH="$(sha256sum "$PKG/bin/cae" 2>/dev/null | cut -d' ' -f1 || shasum -a 256 "$PKG/bin/cae" | cut -d' ' -f1)"
 BUILT_AT="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
 cat > "$PKG/RELEASE-NOTES.txt" <<EOF
-CAE $VERSION - $PLATFORM
+CAE $VERSION_FULL - $PLATFORM
 Built:   $BUILT_AT
 Commit:  $COMMIT
 Plugin:  cae-opencode $PLUGIN_VERSION (source bundle; run npm install in
@@ -121,7 +126,7 @@ EOF
 
 # --- archive + checksum ---------------------------------------------------------
 rm -f "$ARCHIVE" "$ARCHIVE.sha256"
-tar -czf "$ARCHIVE" -C "$DIST" "cae-$VERSION-$PLATFORM"
+tar -czf "$ARCHIVE" -C "$DIST" "$(basename "$PKG")"
 if command -v sha256sum >/dev/null 2>&1; then
     HASH="$(sha256sum "$ARCHIVE" | cut -d' ' -f1)"
 else

@@ -17,11 +17,11 @@ model:
 
 task:
   current: null
-  last_completed: T-039
+  last_completed: T-040
   next: null
 
 blockers: []
-last_updated: 2026-12-11T18:36:00Z
+last_updated: 2026-12-11T19:19:00Z
 ```
 
 ## Notes
@@ -162,6 +162,23 @@ last_updated: 2026-12-11T18:36:00Z
   syntax-verified + version-extraction/tar checked under git bash, real
   Linux/macOS run not possible here (honest scope). README layout tree
   corrected; Status updated (PoC complete, pre-release).
-- ALL TASKS.md ITEMS COMPLETE (T-001..T-039). The project is at a release
+- T-040 COMPLETE (user-directed addition after T-039): project versioning
+  scheme - calendar-versioned semver `YYYY.M.D+build-<N>` in a root VERSION
+  file, refreshed on every build and every check-in. `scripts/update-version
+  .ps1/.sh` bump the build number and sync the date part into Cargo.toml,
+  Cargo.lock and the plugin package; `scripts/install-hooks.ps1/.sh` install
+  a pre-commit hook that refreshes + stages the version on each check-in;
+  packaging scripts refresh the version on every build and ship VERSION in
+  the package (artifact names carry the full version). Verified: both
+  update-version scripts executed (ps1 builds 1-4, sh build 5 under git
+  bash, `bash -n` clean on both sh scripts), 171 workspace tests green,
+  `cae --version` -> `cae 2026.12.11`, plugin typecheck + 74 tests green,
+  hook installed. Two bugs found and fixed during verification (doubled
+  quote in the Cargo.toml regex replacement; a false "no change" error on
+  idempotent reruns).
+- ALL TASKS.md ITEMS COMPLETE (T-001..T-040). The project is at a release
   decision point: publication and licensing require explicit user
-  authorization. Nothing further is queued.
+  authorization. Registry name checks done (crates.io: cae-core/cae-protocol/
+  cae-cli available, "cae" taken; npm: cae-opencode + @sooke-software/
+  cae-opencode available); gh CLI absent, cargo/npm not logged in -
+  publication still blocked on credentials + authorization.

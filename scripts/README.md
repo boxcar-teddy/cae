@@ -24,10 +24,11 @@ scripts/package.sh --with-tests
 scripts/package.sh --skip-build
 ```
 
-Both scripts resolve the repository root from their own location, read the
-version from `Cargo.toml` (`[workspace.package]`) and the plugin version
-from `plugins/opencode/package.json`, and are idempotent (they replace a
-previous package/archive for the same version+platform).
+Both scripts resolve the repository root from their own location, refresh
+the project version first (see "Project versioning" below — every packaging
+run bumps the build number), read the full version from the `VERSION` file
+and the plugin version from `plugins/opencode/package.json`, and replace any
+previous package/archive for the same version+platform.
 
 ## What goes into the package
 
@@ -44,9 +45,47 @@ cae-<version>-<platform>/
 │                        client-interface.md
 ├── docs/                user guides + integration notes
 ├── README.md
+├── VERSION              the full project version (YYYY.M.D+build-<N>)
 └── RELEASE-NOTES.txt    version, commit, build time, binary SHA256,
                          quick start, the NOT-PUBLISHED status line
 ```
+
+## Project versioning
+
+The project version is calendar-versioned semver, recorded in the `VERSION`
+file at the repository root:
+
+```text
+YYYY.M.D+build-<N>
+```
+
+- `YYYY.M.D` is the UTC date, month and day NOT zero-padded (so the date
+  part stays valid semver, e.g. `2026.6.5`).
+- `<N>` is a monotonically increasing build number, bumped on every refresh.
+- The date part is also the crate/package version: `Cargo.toml`
+  (`[workspace.package]`), `Cargo.lock` and the plugin's
+  `package.json`/lockfile carry `YYYY.M.D` (crates.io does not accept build
+  metadata, so the publishable version is the date part).
+
+`scripts/update-version.ps1` / `update-version.sh` refresh the version:
+they bump the build number, write `VERSION`, and sync the date part into
+`Cargo.toml`, `Cargo.lock` and the plugin package (via `npm version`).
+The packaging scripts call them on every build; run them manually any time.
+
+Every working copy should also install the pre-commit hook so each
+check-in refreshes the version and commits it:
+
+```sh
+# Windows
+pwsh scripts/install-hooks.ps1
+# Linux / macOS
+scripts/install-hooks.sh
+```
+
+The hook runs `update-version.sh` and stages `VERSION`, `Cargo.toml`,
+`Cargo.lock` and the plugin package files into the commit. Git hooks are
+per-clone and are not transferred by clone — run the installer once per
+working copy. (`git commit --no-verify` skips it.)
 
 ## Why the plugin ships as source
 

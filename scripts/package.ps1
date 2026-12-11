@@ -39,6 +39,11 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $RepoRoot
 
+# --- refresh the project version (every build bumps the build number; the
+# --- VERSION file at the repo root is the authoritative record) -------------
+& (Join-Path $PSScriptRoot "update-version.ps1")
+$VersionFull = (Get-Content "VERSION" -Raw).Trim()
+
 # --- versions and identity -------------------------------------------------
 $cargoToml = Get-Content "Cargo.toml" -Raw
 if ($cargoToml -match '(?s)\[workspace\.package\].*?version\s*=\s*"([^"]+)"') {
@@ -53,10 +58,10 @@ $Platform = "windows-x86_64"
 if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { $Platform = "windows-aarch64" }
 
 $DistDir = Join-Path $RepoRoot "dist"
-$PkgDir = Join-Path $DistDir "cae-$Version-$Platform"
+$PkgDir = Join-Path $DistDir "cae-$VersionFull-$Platform"
 $Archive = "$PkgDir.zip"
 
-Write-Host "CAE $Version (plugin $PluginVersion, commit $Commit) -> $Platform"
+Write-Host "CAE $VersionFull (plugin $PluginVersion, commit $Commit) -> $Platform"
 
 # --- optional tests ----------------------------------------------------------
 if ($WithTests) {
@@ -105,10 +110,11 @@ Copy-Item "templates" $PkgDir -Recurse
 Copy-Item "specification" $PkgDir -Recurse
 Copy-Item "docs" $PkgDir -Recurse
 Copy-Item "README.md" $PkgDir
+Copy-Item "VERSION" $PkgDir
 
 $BinHash = (Get-FileHash (Join-Path $PkgDir "bin\cae.exe") -Algorithm SHA256).Hash.ToLower()
 $Notes = @"
-CAE $Version - $Platform
+CAE $VersionFull - $Platform
 Built:   $(Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz")
 Commit:  $Commit
 Plugin:  cae-opencode $PluginVersion (source bundle; run npm install in

@@ -1188,3 +1188,45 @@ This session — controller, gateway and the simulated-client integration suite:
   per T-034; pre-release, nothing published, no license chosen; all TASKS.md
   items complete).
 - dist/ is git-ignored; artifacts stay local.
+
+## T-040: Project versioning scheme - complete (user-directed)
+
+- User instruction: the project needs a semver using `YYYY.M.D+build-
+  <buildnumber>` in a VERSION file that is updated each time we build and
+  each time we check in.
+- Scheme: calendar-versioned semver. The `VERSION` file at the repo root
+  holds the full version `2026.12.11+build-<N>` (UTC date; month/day NOT
+  zero-padded so the date part stays valid semver; N monotonic, bumped on
+  every refresh). The date part is also the crate/package version in
+  `Cargo.toml` [workspace.package], `Cargo.lock` and the plugin
+  `package.json`/lockfile (crates.io does not accept build metadata, so
+  the publishable version is the date part).
+- `scripts/update-version.ps1` + `update-version.sh` (POSIX): bump the
+  build number, write VERSION, sync the date part into Cargo.toml
+  (section-scoped regex / sed), Cargo.lock (the three workspace member
+  entries) and the plugin package (`npm version --no-git-tag-version
+  --allow-same-version`).
+- `scripts/install-hooks.ps1` / `.sh`: install the git pre-commit hook
+  that runs update-version.sh and stages VERSION/Cargo.toml/Cargo.lock/
+  plugin package files - every check-in refreshes the version and commits
+  it. Hooks are per-clone: run the installer once per working copy;
+  `git commit --no-verify` is the escape hatch. Hook installed in this
+  working copy.
+- Packaging scripts (package.ps1/package.sh) now call update-version on
+  every build; artifact names use the full version
+  (`cae-2026.12.11+build-<N>-<platform>`); VERSION ships inside the
+  package; RELEASE-NOTES shows the full version.
+- Docs: README.md gains a Versioning section; scripts/README.md gains a
+  Project versioning section + updated package layout; the three
+  specification/protocol.md example values updated 0.1.0 -> 2026.12.11.
+- Bugs found and fixed during verification: (1) the first ps1 regex
+  replacement doubled the closing quote on the Cargo.toml version (wrote
+  `version = \"2026.12.11\"\"`) - fixed to a group-based replacement plus
+  a clean-semver sanity check; (2) the initial not-found check misfired on
+  idempotent reruns (identical content) - replaced with a match-count
+  check.
+- Verification: update-version.ps1 run repeatedly (build-1..4) and
+  update-version.sh under git bash (build-5); `bash -n` clean on both
+  sh scripts; diffs inspected - only the intended version fields change;
+  `cargo test --workspace` 171/171 green; `cae --version` ->
+  `cae 2026.12.11`; plugin typecheck exit 0 + 74/74 tests pass.

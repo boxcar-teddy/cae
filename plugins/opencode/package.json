@@ -1,6 +1,6 @@
 {
   "name": "cae-opencode",
-  "version": "0.1.0",
+  "version": "2026.12.11",
   "description": "CAE (Continuous Autonomous Execution) client plugin for OpenCode — connects an OpenCode session to a CAE controller",
   "type": "module",
   "repository": {

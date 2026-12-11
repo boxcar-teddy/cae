@@ -37,6 +37,16 @@ cae/
 └── target/             # build output (git-ignored)
 ```
 
+## Versioning
+
+Calendar-versioned semver: `YYYY.M.D+build-<N>` (UTC date, month/day not
+zero-padded, monotonically increasing build number). The authoritative
+record is the [VERSION](VERSION) file at the repository root, refreshed on
+every build and every check-in (git pre-commit hook — see
+[scripts/README.md](scripts/README.md)). The date part is the crate/package
+version (`cae --version` reports e.g. `cae 2026.12.11`); the build number
+travels as semver build metadata.
+
 ## Quick start
 
 ```text

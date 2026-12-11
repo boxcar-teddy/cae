@@ -34,7 +34,7 @@ Design principles (from the project decisions):
     "port": 52182,
     "token": "<random per-generation token>",
     "started_at": "2026-12-11T16:20:00Z",
-    "controller_version": "0.1.0"
+    "controller_version": "2026.12.11"
   }
   ```
 
@@ -127,7 +127,7 @@ without extra protocol surface.
   "token": "<from .cae/controller.json>",
   "client_id": "opencode",
   "client_version": "2.4.6",
-  "plugin_version": "0.1.0",
+  "plugin_version": "2026.12.11",
   "instance_id": "81f39126-3d76-...",
   "project_dir": "C:/code/example",
   "session_id": "ses_...",
@@ -145,7 +145,7 @@ without extra protocol surface.
 // result
 {
   "accepted": true,
-  "controller_version": "0.1.0",
+  "controller_version": "2026.12.11",
   "protocol_version": 1,
   "session_id": "ses_...",
   "notes": ["model availability cannot be verified (client capability missing)"]
