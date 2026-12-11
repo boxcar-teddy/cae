@@ -13,7 +13,7 @@ export const PLUGIN_CAPABILITIES: Capabilities = {
   cancellation: false, // T-029: cancellation via ctx.session.interrupt
   model_switch: false, // T-030: model selection via ctx.session.switchModel
   model_list: false, // T-030: availability via ctx.model.list
-  approval_state: false, // T-027: permission event forwarding
+  approval_state: true, // T-027: permission.asked/replied event forwarding
   in_client_commands: false, // T-031: /cae-* in-client commands
-  task_reporting: false, // T-027: client.report task lifecycle
+  task_reporting: false, // later: client.report task lifecycle
 }

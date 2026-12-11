@@ -491,3 +491,74 @@ This session — controller, gateway and the simulated-client integration suite:
   the stub controller is T-032.
 - Next: T-027 (event forwarding: session.idle, execution.*, permissions,
   model selection, activity; session identity registration).
+
+## 2026-12-11 — Plugin event forwarding + session identity (T-027)
+
+- First, a CAE.md review (user set `state: ACTIVE`): verified the flag was
+  unbacked (no `.cae/`, no state.json, no controller process) and that
+  CAE.md is not authoritative; reconciled the contradictory note (kept the
+  user's ACTIVE flag, documented what it does/doesn't mean). Committed
+  separately (83a4a75). User chose to continue building (T-027).
+- Session-binding decision (user): the controller refuses continuations
+  without a registered `session_id` (verified: `dispatch_continue` logs
+  "client has no session id"), and the plugin is server-side seeing every
+  project session. User chose **auto-bind + visible + override**: bind to the
+  project's active session, else the most recently updated; log the choice;
+  explicit override via plugin config `sessionId`; bind lazily (session may
+  not exist at load).
+- Implemented in `plugins/opencode/src/`:
+  - `opencode-events.ts` — SDK-free pure mapper. `SUBSCRIBE_TYPES` (14 exact
+    event strings, verified against @opencode/schema AND accepted by tsc
+    against the real `EventType` union): session.created (binding signal,
+    maps to no CAE event), session.idle, session.execution.{started,
+    succeeded,failed,interrupted}, session.model.selected,
+    permission.{asked,replied}, and curated activity (session.step.{started,
+    ended}, session.tool.{called,success,failed}). High-frequency per-token
+    events (text/reasoning/step deltas, tool input deltas) deliberately NOT
+    subscribed. `mapEvent(ev, sessionId, pendingApprovals)` filters to the
+    bound session and maps; `execution_failed` carries `error.message`;
+    `model_selected` extracts provider_id/model_id from `data.model`.
+  - `session-binder.ts` — pure `pickCaeSession(sessions, override)`
+    (override wins; else busy session; else most-recent `updatedAt`; null if
+    none) + defensive `toSummary`/`toSummaries` (guarded reads of `id`,
+    `title`, `time.updated`, busy heuristic `time.busy > time.idle`).
+  - `controller-client.ts` — added `lastInfo` (remembered controller.json)
+    and `rebindSession(sessionId, title)`: stores the binding and, if already
+    connected, re-sends `client.register` on the same connection so the
+    controller updates the instance's session binding (lazy bind after the
+    controller is up).
+  - `index.ts` — orchestration: refreshSessions via `ctx.session.list({
+    directory })` (defensive `extractList` for array vs {data|sessions|
+    items}); bind before `client.start()` so the first registration carries
+    the session id; `ctx.event.subscribe({types: SUBSCRIBE_TYPES, signal})`
+    loop forwards mapped events via `client.sendEvent`, tracking a local
+    pending-approval count (OpenCode permission events carry none);
+    post-register `reportSessionState` (execution_started if busy else
+    session_idle); lazy rebind via `rebindIfNeeded` (guarded, only while
+    unbound — no per-turn re-listing, no mid-run session switching).
+  - `capabilities.ts` — `approval_state: true` (permission forwarding);
+    others still false.
+- Verification:
+  - `npm run typecheck` clean (strict) — and tsc validated all 14 event-type
+    strings against the real `EventType` union, plus `ctx.session.list` /
+    `ctx.event.subscribe` call shapes against the generated client types.
+  - Runtime smoke (fake OpenCode ctx + controllable event channel + stub TCP
+    controller), 5/5 stable: (1) immediate bind → register carries
+    session_id + approval_state cap; post-register session_idle; forwarded
+    execution_started/failed(error "boom")/permission_asked(pending 1)/
+    permission_resolved(pending 0)/model_selected(p1,m1)/session_activity;
+    other-session event filtered; every event has instance+session and no id.
+    (2) lazy bind: no session at load → register unbound; session.created →
+    re-list → rebind → second register (same instance_id) with the new
+    session; events then forwarded. (3) override: config `sessionId` wins
+    over a more-recent session.
+  - First smoke run had one scenario-2 timeout (timing flake); hardened the
+    rebind trigger (bind-once-while-unbound + concurrency guard) and re-ran
+    5/5 clean.
+- Honest scope: this is typecheck-vs-real-SDK + simulated-context runtime
+  verification, NOT real-OpenCode verification. The session-list/bus runtime
+  shapes are handled defensively and will be confirmed in T-034. Known
+  limitations recorded in the plugin README (pagination, defensive shapes,
+  event-tracked approval count).
+- Next: T-028 (continuation execution via `ctx.session.prompt` with the
+  structured CAE prompt; duplicate-continuation guard).

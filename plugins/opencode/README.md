@@ -11,20 +11,34 @@ protocol: `specification/` (once written) and `crates/cae-protocol`.
 
 ## Status
 
-**Controller client (T-026).** The plugin loads inside the OpenCode server,
-reads the project's `.cae/controller.json`, and maintains a resilient
-connection to the CAE controller: register with token auth, reconnect with
-exponential backoff, follow controller start/stop/restart (it watches the
-controller file), answer the protocol's `client.ping` heartbeat, and route
-controller directives through a dispatch loop (unsupported directives get
-an honest `CAPABILITY_UNSUPPORTED` error — the plugin never fakes
-completion).
+**Event forwarding + session identity (T-027).** Building on the T-026
+controller client, the plugin now:
 
-The plugin currently advertises **no capabilities**: continuation
-execution (T-028), cancellation (T-029), model switching (T-030), session
-event forwarding (T-027), and `/cae-*` in-client commands (T-031) are not
-implemented yet, so the controller keeps the client connected but
-dispatches nothing. Real-session acceptance: T-034.
+- **binds exactly one OpenCode session** — the controller will not dispatch
+  continuations without a concrete `session_id`, and the plugin runs
+  server-side where it sees every project session. It auto-binds to the
+  project's active session, else the most recently updated one; binds lazily
+  (the session may not exist when the plugin loads); stays bound once set. An
+  explicit override is available via plugin config `sessionId`
+  (`opencode.json(c)` `plugins` options) for multi-session setups.
+- **forwards session events** to the controller as CAE events, filtered to
+  the bound session: `session.idle`, `session.execution.{started,succeeded,
+  failed,interrupted}`, `permission.{asked,replied}` (with a pending-approval
+  count), `session.model.selected`, and curated activity signals (step/tool
+  lifecycle). High-frequency per-token events are deliberately not subscribed.
+- **reports the session's current state** right after registering.
+
+It advertises one capability so far: `approval_state` (permission events).
+Continuation execution (T-028), cancellation (T-029), model switching (T-030),
+and `/cae-*` in-client commands (T-031) are not implemented yet, so the
+controller keeps the client connected but dispatches nothing beyond what those
+capabilities gate. Real-session acceptance: T-034.
+
+Known limitations (to confirm in T-034 against a real OpenCode): the session
+list/bus shapes are handled defensively (the generated client types vary),
+`session.list` pagination is not followed beyond the first page, and the
+pending-approval count is tracked from events (a permission already pending
+when the plugin binds is not counted until it is asked/replied again).
 
 ## Requirements
 

@@ -5,7 +5,7 @@ The AI maintains it; the controller's `.cae/state.json` is authoritative.
 
 ```yaml
 cae:
-  state: ACTIVE
+  state: INACTIVE
   shutdown_requested: false
   halt_requested: false
   switch_requested: false
@@ -17,11 +17,11 @@ model:
 
 task:
   current: null
-  last_completed: T-026
-  next: T-027
+  last_completed: T-027
+  next: T-028
 
 blockers: []
-last_updated: 2026-12-11T03:06:24Z
+last_updated: 2026-12-11T03:58:48Z
 ```
 
 ## Notes
@@ -31,7 +31,7 @@ last_updated: 2026-12-11T03:06:24Z
   project (no `.cae/`, no state.json, no controller process). Autonomous
   execution is not yet functional: the OpenCode plugin the controller
   dispatches to does not implement continuation / cancellation / model
-  switching yet (T-027..T-032 in progress); real acceptance proof is T-034.
+  switching yet (T-028..T-032 in progress); real acceptance proof is T-034.
   Starting CAE for real is `cae init` + `cae start` (a control command
   through the controller), not an edit to this file.
 - Research phase completed; see PROGRESS.md and docs/opencode-integration-notes.md.
@@ -48,12 +48,19 @@ last_updated: 2026-12-11T03:06:24Z
   (connect/reconnect w/ backoff, token auth from .cae/controller.json,
   controller-lifecycle watching, directive dispatch loop w/ honest
   CAPABILITY_UNSUPPORTED, built-in client.ping heartbeat, session-guarded
-  event/report sending), `capabilities.ts` (all false until each feature
-  task lands), `logger.ts`. Typecheck clean; verified by a 4-phase stub-TCP
-  smoke (register fields, ping→pong, unsupported→-32005, wrong-session→
-  -32003, event notification, kill→backoff→generation-change reconnect,
-  -32001 permanent-no-retry + file-change recovery, file-appears-later).
-- These are simulated-client tests, not real OpenCode verification; that is T-034.
-- Next: T-027..T-032 (plugin event forwarding, continuation execution,
+  event/report sending, `rebindSession`). T-027 event forwarding + session
+  identity: `opencode-events.ts` (SDK-free pure mapper; 14 curated event
+  types verified against the real EventType union), `session-binder.ts`
+  (auto-bind active→most-recent + override, defensive session mapping),
+  lazy bind + re-register, `ctx.event.subscribe` forwarding filtered to the
+  bound session, pending-approval counting, post-register state report;
+  `approval_state` capability now true. Typecheck clean; verified by
+  typecheck-vs-real-SDK + a fake-OpenCode-context runtime smoke (bind,
+  register-with-session, forward+filter+count, lazy bind, override; 5/5
+  stable).
+- These are simulated-client / simulated-context tests, not real OpenCode
+  verification; that is T-034. Session-list/bus runtime shapes are handled
+  defensively and confirmed there.
+- Next: T-028..T-032 (continuation execution via ctx.session.prompt,
   cancellation, model selection, in-client commands, unit tests with a stub
   controller), then the real acceptance PoC (T-034).

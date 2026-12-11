@@ -157,6 +157,8 @@ export class ControllerClient {
   /** Generation whose register failed permanently (bad token/mismatch). */
   private fatalKey: string | null = null
   private corruptWarned = false
+  /** Most recent controller.json we connected with (for session rebinds). */
+  private lastInfo: ControllerInfo | null = null
 
   constructor(options: ControllerClientOptions) {
     this.opts = options
@@ -223,6 +225,27 @@ export class ControllerClient {
   /** Replace the directive handler set (T-028..T-031 register real ones). */
   setDirectiveHandlers(handlers: DirectiveHandlers): void {
     this.handlers = handlers
+  }
+
+  /**
+   * Bind (or rebind) the session this client serves. The session may only be
+   * discovered after the controller connection is up (the plugin loads before
+   * the user has a session), so this re-sends `client.register` on the same
+   * connection with the new session_id — the controller replaces the binding
+   * for this instance. If not connected yet, the id is stored and used by the
+   * next registration. No-op when the binding is unchanged.
+   */
+  async rebindSession(sessionId: string, sessionTitle?: string): Promise<void> {
+    const changed = this.sessionId !== sessionId || this.sessionTitle !== sessionTitle
+    this.sessionId = sessionId
+    this.sessionTitle = sessionTitle
+    if (!changed) return
+    this.log.info(`session binding set to ${sessionId}`)
+    const socket = this.socket
+    const info = this.lastInfo
+    if (socket && info && this.state === "connected" && !this.stopped) {
+      await this.register(socket, info)
+    }
   }
 
   /**
@@ -321,6 +344,7 @@ export class ControllerClient {
       return
     }
     this.fileKey = fileKeyOf(info)
+    this.lastInfo = info
     this.state = "connecting"
     const socket = net.connect({ host: "127.0.0.1", port: info.port })
     socket.setNoDelay(true)
