@@ -894,6 +894,13 @@ impl Controller {
                 engine::on_execution_finished(&mut self.state, true, false);
                 self.log_event("execution", "execution turn succeeded", None);
                 self.dirty = true;
+                // Turn end is a primary evaluation trigger (T-034 finding:
+                // OpenCode 2.4.6 server mode does not emit session.idle in
+                // the headless flow, so waiting only for SessionIdle stalls
+                // the run after the first turn). on_idle is idempotent: the
+                // busy/in-flight/state guards make a later session_idle a
+                // no-op if one does arrive.
+                self.evaluate_idle();
             }
             ClientEvent::ExecutionFailed { error } => {
                 let detail = error.unwrap_or_else(|| "no detail".to_string());
@@ -904,6 +911,9 @@ impl Controller {
                 );
                 engine::on_execution_finished(&mut self.state, false, false);
                 self.dirty = true;
+                // Evaluate at turn end as above (failure_count was just
+                // updated, so the stall/failure limits see current values).
+                self.evaluate_idle();
             }
             ClientEvent::ExecutionInterrupted => {
                 let user_initiated = engine::interrupt_is_user(&self.state);
@@ -927,6 +937,12 @@ impl Controller {
                     );
                 }
                 self.dirty = true;
+                // Settle/dispatch decision at turn end: a user interruption
+                // moves to STOPPING and must settle to INACTIVE now (the
+                // turn is over); a CAE-halt interruption is a no-op here
+                // (halt_requested short-circuits on_idle; finalize_halt runs
+                // from the cancel response).
+                self.evaluate_idle();
             }
             ClientEvent::PermissionAsked { pending } => {
                 engine::on_approvals(&mut self.state, pending);

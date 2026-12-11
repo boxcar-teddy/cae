@@ -897,3 +897,56 @@ This session — controller, gateway and the simulated-client integration suite:
   real OpenCode acceptance remains T-034.
 - Next: T-034 (acceptance PoC with a real OpenCode session) — needs a real
   OpenCode environment; T-035 (DCP coexistence) follows.
+## T-034 (in progress): real OpenCode acceptance - round 1 + root-cause fix
+
+- Acceptance environment (outside the repo): `C:\code\sooke-software\cae-acceptance`
+  with its own AGENTS/CAE/TASKS/PROGRESS templates, plugin installed under
+  `.opencode/plugins/cae`, `cae init` done, and a dedicated
+  `opencode serve --port 28901` (the user's own background service on 28894
+  was left untouched). Controller started with `cae start` (pid 3416).
+- First real turn: plugin registered with session `ses_d9a1...` and the
+  controller dispatched its first continuation (T-001, attempt 1). Two
+  findings from round 1:
+  - **Register-time race**: the plugin binds at `session.created` and sends
+    its post-register state report (idle) before any prompt exists, so the
+    controller dispatched a continuation ~1s after registration. The user's
+    first prompt and the continuation prompt landed in the same inbox and the
+    model merged them into one turn. Round 2 will use a fresh session and
+    tasks that cannot complete in one turn.
+  - **Model completed all four trivial tasks in one turn**, so the run had no
+    remaining work - but the controller never transitioned to COMPLETED.
+- **Root cause (verified, not guessed)**: OpenCode 2.4.6 server mode does not
+  emit `session.idle` in the headless flow. A debug-instrumented copy of the
+  plugin in the acceptance project logged the complete turn stream -
+  `session.execution.started -> session.step.started -> session.step.ended
+  -> session.execution.succeeded` - with no idle event, and the user's main
+  `opencode.log` contains zero occurrences of "idle". The controller's sole
+  post-turn dispatch trigger was `ClientEvent::SessionIdle`, so: (1) runs
+  stalled after the first turn (no further continuations), and (2) a STOP
+  during a busy turn could hang in STOPPING forever.
+- **Fix** (`crates/cae-core/src/controller.rs`): turn-end events are now
+  first-class evaluation triggers - `ExecutionSucceeded`,
+  `ExecutionFailed`, and `ExecutionInterrupted` each call
+  `evaluate_idle()` immediately. `on_idle` is idempotent (busy /
+  in-flight / state / halt guards), so a later `session_idle` remains a
+  harmless no-op for clients that do emit it.
+- Corroborating evidence the engine logic itself is sound: after the
+  acceptance server restarted, the plugin re-registered and the controller
+  transitioned RUNNING -> COMPLETED at registration time ("all tasks
+  completed and verified"), then exited as settled.
+- Tests: three existing `controller_sim` tests reordered to mark tasks
+  complete DURING the turn (the real workflow - the agent edits TASKS.md
+  before the turn ends); three new regressions:
+  `turn_end_without_idle_events_drives_continuations` (3 cycles, zero idle
+  events -> COMPLETED), `stop_during_busy_turn_settles_at_turn_end_without_idle`
+  (stop mid-turn settles INACTIVE at turn end),
+  `user_interrupt_settles_stopping_at_turn_end` (user interrupt settles at
+  turn end).
+- Verification: `cargo fmt` + `cargo clippy -q --workspace` clean;
+  `cargo test --workspace` 171/171 pass (was 168); the three new regressions
+  confirmed individually.
+- Note: this fix was found through real-session acceptance testing - exactly
+  the class of gap simulated-client tests cannot catch (the simulator emitted
+  `session_idle`; the real client does not).
+- T-034 remaining: round 2 (multi-turn tasks, STOP mid-task, restart, HALT
+  mid-task, no-further-dispatch, no-auto-restart) and honest recording.

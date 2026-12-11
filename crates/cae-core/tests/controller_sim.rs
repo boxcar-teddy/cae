@@ -481,7 +481,7 @@ fn initial_state_is_inactive_and_start_requires_authorization() {
 }
 
 #[test]
-fn start_dispatches_continuation_and_idle_drives_next_task() {
+fn start_dispatches_continuation_and_turn_end_drives_next_task() {
     let dir = temp_project("continuation");
     let ctl = spawn_controller(&dir);
     let op = Operator::new(&dir);
@@ -502,16 +502,17 @@ fn start_dispatches_continuation_and_idle_drives_next_task() {
     assert_eq!(cont.params["task"], "T-001");
     assert_eq!(cont.params["attempt"], 1);
 
-    // Simulate the turn running and finishing, then idle.
+    // The turn runs; the AI marks T-001 complete in TASKS.md as part of the
+    // turn (as instructed by the prompt), then the turn ends.
     client.execution_started();
-    client.execution_succeeded();
-    // The AI marks T-001 complete in TASKS.md (as instructed by the prompt).
     let tasks_path = dir.join("TASKS.md");
     let tasks = std::fs::read_to_string(&tasks_path).unwrap();
     std::fs::write(&tasks_path, tasks.replace("- [ ] T-001", "- [x] T-001")).unwrap();
-    client.idle();
+    client.execution_succeeded();
 
-    // Next task T-002 is dispatched automatically — no user "next".
+    // Turn end is the primary dispatch trigger (T-034: OpenCode 2.4.6 does
+    // not emit session.idle in the headless flow) — T-002 is dispatched
+    // automatically with no idle event and no user "next".
     let cont2 = client
         .wait_for_directive_n("client.continue", 2, Duration::from_secs(10))
         .expect("second continuation");
@@ -537,15 +538,18 @@ fn all_tasks_complete_completes_run_and_controller_exits() {
             .unwrap_or_else(|| panic!("continuation for {task} never dispatched"));
         assert_eq!(cont.params["task"], task);
         client.execution_started();
-        client.execution_succeeded();
+        // The AI marks the task complete as part of the turn, then the turn
+        // ends; turn-end evaluation dispatches the next task (or completes).
         let tasks = std::fs::read_to_string(&tasks_path).unwrap();
         std::fs::write(
             &tasks_path,
             tasks.replace(&format!("- [ ] {task}"), &format!("- [x] {task}")),
         )
         .unwrap();
-        client.idle();
+        client.execution_succeeded();
     }
+    // A late idle event is harmless once COMPLETED (state guards).
+    client.idle();
 
     // After the last task: COMPLETED, and the controller exits on its own.
     assert!(wait_for_state(&dir, "COMPLETED", Duration::from_secs(10)));
@@ -726,6 +730,101 @@ fn duplicate_idle_events_do_not_duplicate_continuations() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+// ---------------------------------------------------------------------------
+// T-034 regressions: OpenCode 2.4.6 server mode does not emit session.idle
+// in the headless flow (verified against a real session: the event stream
+// ends at session.execution.succeeded). Turn-end events alone must drive the
+// whole loop — dispatch, stop settling, and user-interrupt settling.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn turn_end_without_idle_events_drives_continuations() {
+    let dir = temp_project("no-idle-events");
+    let ctl = spawn_controller(&dir);
+    let op = Operator::new(&dir);
+    let client = SimClient::connect(&dir, all_caps(), SimBehavior::default());
+    op.ok("ctl.start", json!({}));
+
+    let tasks_path = dir.join("TASKS.md");
+    // Three full task cycles; NO session_idle event is ever sent.
+    for (i, task) in ["T-001", "T-002", "T-003"].into_iter().enumerate() {
+        let cont = client
+            .wait_for_directive_n("client.continue", i + 1, Duration::from_secs(10))
+            .unwrap_or_else(|| {
+                panic!("continuation for {task} never dispatched without idle events")
+            });
+        assert_eq!(cont.params["task"], task);
+        client.execution_started();
+        let tasks = std::fs::read_to_string(&tasks_path).unwrap();
+        std::fs::write(
+            &tasks_path,
+            tasks.replace(&format!("- [ ] {task}"), &format!("- [x] {task}")),
+        )
+        .unwrap();
+        client.execution_succeeded();
+    }
+
+    // The run completes on turn end alone.
+    assert!(wait_for_state(&dir, "COMPLETED", Duration::from_secs(10)));
+
+    op.shutdown();
+    let _ = ctl.join();
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn stop_during_busy_turn_settles_at_turn_end_without_idle() {
+    let dir = temp_project("stop-no-idle");
+    let ctl = spawn_controller(&dir);
+    let op = Operator::new(&dir);
+    let client = SimClient::connect(&dir, all_caps(), SimBehavior::default());
+    op.ok("ctl.start", json!({}));
+    let _ = client.wait_for_directive("client.continue", Duration::from_secs(10));
+
+    client.execution_started();
+    let res = op.ok("ctl.stop", json!({}));
+    assert_eq!(res["state"], "STOPPING");
+
+    // The turn ends; with no session_idle event the stop must still settle
+    // (previously STOPPING could hang forever waiting for an idle).
+    client.execution_succeeded();
+    assert!(wait_for_state(&dir, "INACTIVE", Duration::from_secs(10)));
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(
+        client.directive_count("client.continue"),
+        1,
+        "no new work after stop"
+    );
+    assert!(wait_for_controller_exit(&dir, Duration::from_secs(10)));
+
+    op.shutdown();
+    let _ = ctl.join();
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn user_interrupt_settles_stopping_at_turn_end() {
+    let dir = temp_project("user-interrupt");
+    let ctl = spawn_controller(&dir);
+    let op = Operator::new(&dir);
+    let client = SimClient::connect(&dir, all_caps(), SimBehavior::default());
+    op.ok("ctl.start", json!({}));
+    let _ = client.wait_for_directive("client.continue", Duration::from_secs(10));
+
+    // The user interrupts in the client (no CAE halt): dispatch stops, and
+    // the run settles to INACTIVE at turn end — no idle event required.
+    client.execution_started();
+    client.execution_interrupted();
+    assert!(wait_for_state(&dir, "INACTIVE", Duration::from_secs(10)));
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(client.directive_count("client.continue"), 1);
+    assert!(wait_for_controller_exit(&dir, Duration::from_secs(10)));
+
+    op.shutdown();
+    let _ = ctl.join();
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 #[test]
 fn pending_approvals_block_continuation() {
     let dir = temp_project("approvals");
@@ -734,9 +833,11 @@ fn pending_approvals_block_continuation() {
     let client = SimClient::connect(&dir, all_caps(), SimBehavior::default());
     op.ok("ctl.start", json!({}));
     let _ = client.wait_for_directive("client.continue", Duration::from_secs(10));
+    // The agent asks permission mid-turn; the turn ends with the approval
+    // still pending. Turn-end evaluation must wait, not dispatch.
     client.execution_started();
-    client.execution_succeeded();
     client.permission_asked(1);
+    client.execution_succeeded();
     client.idle();
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(
