@@ -1106,3 +1106,46 @@ This session — controller, gateway and the simulated-client integration suite:
   controller.rs:158 + save_registry write-backs; token generation
   controller.rs:2401 non-cryptographic comment; CLI flags from cli.rs;
   test counts from the suites).
+
+## T-038: Distributable templates - complete
+
+- Created `templates/` with the four distributable project files plus a
+  README (usage, file/purpose/maintainer table, the fact that `cae init`
+  does not seed them, config-driven file names):
+  - `AGENTS.md` - generalized working rules (read state files; work
+    TASKS.md top-down; mark [x] only when implemented AND verified; update
+    PROGRESS/CAE at task boundaries; never wait for a "next"; respect CAE
+    control commands; never touch .cae/; blockers recorded then next
+    independent task; no push/publish/license without authorization) +
+    placeholder comments for project-specific rules.
+  - `CAE.md` - the yaml flag block (cae/model/task/blockers/last_updated
+    with inline guidance) + dated Notes section; states explicitly that the
+    file is human-readable and .cae/state.json is authoritative.
+  - `TASKS.md` - parser rules documented in-file (checkbox markers, id
+    shape, subtasks, fenced examples ignored, heading sections, content hash
+    = progress signal) + three placeholder tasks T-001..T-003 in two
+    sections + a FENCED example task (T-999) demonstrating the fence rule.
+    Deliberate: HTML comments are NOT ignored by the parser, so examples
+    live in fences only.
+  - `PROGRESS.md` - append-only format with the honesty rule (record what
+    was NOT verified; simulated-client runs must not be described as real
+    verification).
+- Verification (real binary, real engine):
+  - Scratch project (temp dir): copied all four templates, `cae init`
+    (no overwrite conflicts), `cae start` -> RUNNING with
+    "tasks: 0 of 3 complete, next: T-001" - the template TASKS.md parses to
+    exactly three tasks (fenced T-999 example and all prose correctly
+    ignored); live `--json status`: tasks_total=3, tasks_done=0,
+    next_task=T-001; `cae stop` -> RUNNING -> INACTIVE ("stop requested
+    while idle"), controller exited settled; offline `--json status` still
+    parses 3 tasks; scratch removed.
+  - Acceptance project (the task's verification venue): AGENTS.md replaced
+    with an instance of templates/AGENTS.md adapted to the project (phase-
+    constraint rule kept from the T-034 fixture); CAE.md gained a dated note
+    recording the alignment; its CAE.md/TASKS.md/PROGRESS.md already
+    followed the formalized formats (they were the templates' source).
+- Parser facts confirmed from tasks.rs while writing the template: task
+  markers must be exactly "- [ ]"/"- [x]"/"- [X]" at line start; ids are
+  letters{1,10}-alnum{1,10} starting with a digit; fences (` / ~~~) skip
+  lines; headings set sections; hash covers id+text+completion.
+- No code changes. README layout tree already listed templates/ (now real).

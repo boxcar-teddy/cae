@@ -17,11 +17,11 @@ model:
 
 task:
   current: null
-  last_completed: T-037
-  next: T-038
+  last_completed: T-038
+  next: T-039
 
 blockers: []
-last_updated: 2026-12-11T18:35:00Z
+last_updated: 2026-12-11T18:24:00Z
 ```
 
 ## Notes
@@ -147,6 +147,12 @@ last_updated: 2026-12-11T18:35:00Z
   switching, /cae-* commands). Fact-check caught one real pitfall: the model
   registry loads once at controller startup and hints persist back, so
   registry edits during a run can be overwritten - documented.
-- Next: T-038 (distributable templates AGENTS/CAE/TASKS/PROGRESS, verified
-  via the acceptance project - templates already seeded there), T-039
-  (release packaging scripts, prepared NOT published).
+- T-038 COMPLETE: `templates/` created (AGENTS.md, CAE.md, TASKS.md,
+  PROGRESS.md + README). Verified end-to-end with the real binary in a
+  scratch project (init -> start -> template TASKS.md parses to exactly 3
+  tasks, fenced example ignored -> stop -> INACTIVE -> offline status still
+  parses); acceptance project AGENTS.md is now a template instance and its
+  CAE.md records the alignment. No code changes.
+- Next: T-039 (release packaging scripts for Windows/Linux/macOS - prepared,
+  NOT published; publication requires explicit authorization). Last
+  remaining task.
