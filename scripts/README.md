@@ -7,22 +7,40 @@ rule).
 
 | Script | Platform | Output |
 |---|---|---|
+| `release.ps1` / `release.sh` | Windows / Linux / macOS | one-command release: version refresh + tests + package, then SEMVER verification (see below) |
 | `package.ps1` | Windows | `dist/cae-<version>-<platform>/` + `.zip` + `.sha256` |
 | `package.sh` | Linux / macOS | `dist/cae-<version>-<platform>/` + `.tar.gz` + `.sha256` |
 
 ## Usage
 
 ```sh
-# Windows
+# Windows — build a release (tests on by default)
+pwsh scripts/release.ps1
+pwsh scripts/release.ps1 -SkipTests     # skip the test suites (not recommended)
+pwsh scripts/release.ps1 -SkipBuild     # reuse the existing release binary
+
+# Linux / macOS
+scripts/release.sh
+scripts/release.sh --skip-tests
+scripts/release.sh --skip-build
+
+# Windows — packaging only
 pwsh scripts/package.ps1                # build + bundle
 pwsh scripts/package.ps1 -WithTests     # run all test suites first (recommended)
 pwsh scripts/package.ps1 -SkipBuild     # reuse the existing release binary
 
-# Linux / macOS
+# Linux / macOS — packaging only
 scripts/package.sh
 scripts/package.sh --with-tests
 scripts/package.sh --skip-build
 ```
+
+The `release` scripts delegate to the `package` scripts and then enforce
+the SEMVER requirement on the finished release: the artifact name, the
+`VERSION` file inside the package, `RELEASE-NOTES.txt` and the packaged
+binary must all carry the project version (`YYYY.M.D+build-<N>`; the
+binary reports the date part, since cargo cannot carry build metadata).
+A failed check aborts with a `PROBLEM:` list.
 
 Both scripts resolve the repository root from their own location, refresh
 the project version first (see "Project versioning" below — every packaging

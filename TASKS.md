@@ -61,3 +61,4 @@ without verification. Subtasks are indented.
 - [x] T-038 Distributable templates (AGENTS.md, CAE.md, TASKS.md, PROGRESS.md) verified by using them in the acceptance project
 - [x] T-039 Release packaging scripts for Windows/Linux/macOS (cargo build --release, plugin bundle) - prepared, not published (publication requires explicit authorization)
 - [x] T-040 Project versioning: calendar-versioned semver `YYYY.M.D+build-<N>` in a VERSION file, refreshed on every build and every check-in (update-version scripts + git pre-commit hook)
+- [x] T-041 One-command release build scripts (release.ps1 / release.sh): version refresh + tests + packaging, SEMVER enforced in every release file - prepared, not published

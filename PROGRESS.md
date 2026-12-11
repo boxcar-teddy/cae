@@ -1230,3 +1230,39 @@ This session — controller, gateway and the simulated-client integration suite:
   sh scripts; diffs inspected - only the intended version fields change;
   `cargo test --workspace` 171/171 green; `cae --version` ->
   `cae 2026.12.11`; plugin typecheck exit 0 + 74/74 tests pass.
+
+## T-041: One-command release build scripts - complete (user-directed)
+
+- User instruction: a PowerShell script (and a .sh equivalent) to build a
+  release; the release files must include the SEMVER. Scope decision
+  (user-confirmed): a one-command wrapper delegating to the existing
+  package scripts - no logic duplication, no git tag, nothing published.
+- `scripts/release.ps1` + `scripts/release.sh`: delegate to
+  `package.ps1`/`package.sh` (version refresh -> test suites ->
+  release build -> package), then ENFORCE the SEMVER requirement on the
+  finished release:
+    1. artifact name carries the full version (YYYY.M.D+build-<N>)
+    2. the package contains VERSION and it matches the repo VERSION
+    3. RELEASE-NOTES.txt carries the full version
+    4. the packaged binary reports `cae <date part>` (cargo cannot
+       carry build metadata in CARGO_PKG_VERSION)
+  A failed check aborts with a `PROBLEM:` list; success prints a
+  summary (version, artifact, sha256, verification). Flags:
+  `-SkipTests`/`-SkipBuild` (ps1), `--skip-tests`/`--skip-build`
+  (sh). Still PREPARES, never publishes (standing rule).
+- Executable-bit fix: the `.sh` scripts had been committed as 100644
+  (non-executable), so they could not be run directly on Linux/macOS
+  checkouts; modes set to 100755 (git update-index --chmod=+x).
+- scripts/README.md: release scripts in the table + usage; SEMVER
+  enforcement explained.
+- Bugs caught during development: (1) release.ps1 splatted an argument
+  array - switch parameters cannot bind positionally; switched to a
+  hashtable splat. (2) release.sh had an inverted skip-build condition.
+- Verification (Windows, real run): `pwsh scripts/release.ps1` ->
+  all test suites green (171 workspace + 74 plugin), release build
+  compiled as v2026.12.11, artifact
+  `dist/cae-2026.12.11+build-7-windows-x86_64.zip` (1216 KB) + sha256
+  `293fe4ef...`, all four SEMVER checks passed, VERSION inside the zip
+  = `2026.12.11+build-7`. release.sh: `bash -n` clean; a real
+  Linux/macOS execution was not possible in this environment (platform
+  guard rejects Windows) - honest scope, same as T-039.

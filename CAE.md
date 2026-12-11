@@ -17,11 +17,11 @@ model:
 
 task:
   current: null
-  last_completed: T-040
+  last_completed: T-041
   next: null
 
 blockers: []
-last_updated: 2026-12-11T19:19:00Z
+last_updated: 2026-12-11T19:33:00Z
 ```
 
 ## Notes
@@ -176,7 +176,25 @@ last_updated: 2026-12-11T19:19:00Z
   hook installed. Two bugs found and fixed during verification (doubled
   quote in the Cargo.toml regex replacement; a false "no change" error on
   idempotent reruns).
-- ALL TASKS.md ITEMS COMPLETE (T-001..T-040). The project is at a release
+- T-041 COMPLETE (user-directed addition): one-command release build
+  scripts. `scripts/release.ps1` + `scripts/release.sh` delegate to the
+  package scripts (version refresh -> tests -> build -> package) and then
+  ENFORCE the SEMVER requirement on the finished release: artifact name,
+  VERSION file inside the package (must match the repo VERSION),
+  RELEASE-NOTES.txt, and the packaged binary (`cae <date part>` - cargo
+  cannot carry build metadata) must all carry `YYYY.M.D+build-<N>`; a
+  failed check aborts with a PROBLEM list. `-SkipTests`/`-SkipBuild`
+  (ps1) / `--skip-tests`/`--skip-build` (sh). Never publishes. Also fixed:
+  the .sh scripts were committed non-executable (100644) - modes set to
+  100755 so they run directly on Linux/macOS. Verified: release.ps1 run
+  end-to-end (all tests green, release build as v2026.12.11, artifact
+  dist/cae-2026.12.11+build-7-windows-x86_64.zip 1216 KB + sha256, all
+  four SEMVER checks passed, VERSION inside the zip matches); release.sh
+  `bash -n` clean (real Linux/macOS run not possible here - honest scope,
+  same as T-039). Two bugs caught during development: array-vs-hashtable
+  splatting (switches cannot bind positionally) and an inverted
+  skip-build condition in the sh version.
+- ALL TASKS.md ITEMS COMPLETE (T-001..T-041). The project is at a release
   decision point: publication and licensing require explicit user
   authorization. Registry name checks done (crates.io: cae-core/cae-protocol/
   cae-cli available, "cae" taken; npm: cae-opencode + @sooke-software/
