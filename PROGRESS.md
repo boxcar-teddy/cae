@@ -339,3 +339,42 @@ This session — controller, gateway and the simulated-client integration suite:
   no-client, settled, crashed controller, corrupt registry/state).
 - Next: T-024 (exit codes and human/machine error conventions applied
   across all commands).
+
+## 2026-12-10/11 — CLI exit codes and output conventions (T-024)
+
+- Convention fixed and applied across the whole CLI surface:
+  - Exit codes: 0 success (including `--help`/`--version` and doctor with
+    all checks passing), 1 any error — bad usage, failed command, doctor
+    warnings — 2 reserved exclusively for doctor failures.
+  - Output: success payloads to stdout (human-readable, or JSON with
+    `--json`); errors to stderr — `error: <message>` normally, or a
+    `{"error": ...}` JSON object with `--json` — and stdout stays empty,
+    so `cae --json <cmd> | jq ...` only ever parses successful payloads.
+  - Documented in `cae --help` (EXIT CODES / OUTPUT sections) and in the
+    `cae_cli::run` doc comment.
+- Implementation (`crates/cae-cli/src/lib.rs`): replaced `Cli::parse()`
+  (which exited with clap's own codes — usage errors as 2, colliding with
+  doctor failure) with `Cli::try_parse()` + explicit handling: help/version
+  exit 0; a bare invocation (`arg_required_else_help`, added to the Cli
+  command) prints help to stdout and exits 0 — clap renders that kind to
+  stderr, so it is printed explicitly via `Cli::command().print_help()`;
+  all other usage errors exit 1 with clap's message on stderr. Command
+  errors keep the centralized handling (exit 1, stderr, JSON-aware).
+- Audit: every command already prints to stdout only on success paths
+  (errors propagate before any printing); all ten commands honor `--json`.
+  Note: `cae models` on an invalid registry exits 1 — `load_registry`
+  validates, so an invalid registry is a loud error, and `cae doctor`
+  (exit 2) is the diagnosing command.
+- Tests: `crates/cae-cli/tests/cli_conventions.rs` — 7 tests pinning the
+  conventions: bare invocation help on stdout exit 0; `--help` documents
+  the exit codes; `--version` exit 0; unknown command exit 1 with usage on
+  stderr and empty stdout; missing required argument exit 1; human error
+  convention (`error: ...` on stderr, empty stdout); JSON error convention
+  (parseable `{"error": ...}` on stderr, empty stdout); doctor failure is
+  exit 2 and unique (same broken project: status 0, models 1, doctor 2).
+- Verification: `cargo test --workspace` — 168 tests pass (79 cae-core lib,
+  30 controller_sim, 15 cae-protocol, 3 cli_init, 5 cli_start, 9
+  cli_stop_halt, 13 cli_report, 7 cli_doctor, 7 cli_conventions);
+  `cargo fmt --all` + `cargo clippy --workspace --all-targets` clean;
+  0 leftover cae processes. Hand smoke of all exit paths.
+- Next: T-025..T-032 (OpenCode plugin), then T-034 (real acceptance).

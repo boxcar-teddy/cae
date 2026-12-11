@@ -17,11 +17,11 @@ model:
 
 task:
   current: null
-  last_completed: T-023
-  next: T-024
+  last_completed: T-024
+  next: T-025
 
 blockers: []
-last_updated: 2026-12-10T23:30:00Z
+last_updated: 2026-12-11T00:00:00Z
 ```
 
 ## Notes
@@ -29,14 +29,14 @@ last_updated: 2026-12-10T23:30:00Z
 - Autonomous execution for this project has not been started (INACTIVE).
 - Research phase completed; see PROGRESS.md and docs/opencode-integration-notes.md.
 - Controller runtime complete and verified against a simulated client (T-003..T-018, T-033).
-- CLI phase: `cae init` (T-019), `cae start` (T-020), `cae stop`/`cae halt`
-  (T-021), `cae status`/`models`/`switch`/`cancel-switch`/`clients`/`logs`
-  (T-022), and `cae doctor` (T-023) implemented and tested; cae-cli is a
-  lib+bin crate with shared test helpers in tests/common/. Bugs found and
-  fixed with regression tests: T-020 (resume-path startup grace,
-  continuation-prompt step numbering), T-021 (Windows handle-inheritance
-  leak), T-022 (test cleanup ordering; ModelInfo.available now None while
-  unverified).
+- CLI phase COMPLETE (T-019..T-024): init, start, stop, halt, status, models,
+  switch, cancel-switch, clients, logs, doctor — all with human and `--json`
+  output, tested (168 workspace tests). Conventions: exit 0 success / 1 error
+  (incl. usage errors) / 2 doctor failure; success payloads on stdout, errors
+  on stderr (JSON with --json). Bugs found and fixed with regression tests:
+  T-020 (resume-path startup grace, prompt numbering), T-021 (Windows
+  handle-inheritance leak), T-022 (test cleanup ordering; ModelInfo.available
+  unverified semantics), T-024 (clap usage-error exit code colliding with
+  doctor's 2).
 - These are simulated-client tests, not real OpenCode verification; that is T-034.
-- Next: T-024 (exit codes and error conventions across all commands), then
-  the OpenCode plugin (T-025..T-032).
+- Next: OpenCode plugin (T-025..T-032), then the real acceptance PoC (T-034).

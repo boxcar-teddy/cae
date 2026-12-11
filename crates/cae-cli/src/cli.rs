@@ -13,7 +13,19 @@ use clap::{Parser, Subcommand};
 #[command(
     name = "cae",
     version,
-    about = "CAE — Continuous Autonomous Execution controller"
+    about = "CAE — Continuous Autonomous Execution controller",
+    arg_required_else_help = true,
+    after_help = "\
+EXIT CODES:
+  0  success (including --help/--version; doctor: all checks passed)
+  1  error: bad usage, failed command, or doctor found warnings
+  2  doctor: at least one check failed
+
+OUTPUT:
+  Human-readable by default. With --json, success payloads are printed to
+  stdout as JSON; errors go to stderr ({\"error\": ...} with --json,
+  \"error: ...\" otherwise) and stdout stays empty, so piping --json output
+  into a JSON parser only ever sees successful payloads."
 )]
 pub struct Cli {
     /// Project directory to operate on (defaults to the current directory).

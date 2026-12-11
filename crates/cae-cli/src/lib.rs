@@ -10,14 +10,51 @@ pub mod persisted;
 pub mod util;
 
 use anyhow::Result;
-use clap::Parser;
+use clap::{CommandFactory, Parser};
 use serde_json::json;
 
 use cli::{Cli, Command};
 
-/// Parse argv and dispatch; returns the process exit code.
+/// Exit codes (documented in `cae --help`):
+///
+/// - `0` — success (including `--help`/`--version`, and doctor: all checks
+///   passed).
+/// - `1` — error: bad usage, failed command, or doctor found warnings.
+/// - `2` — doctor found at least one failing check.
+///
+/// Output convention: success payloads go to stdout (human-readable, or JSON
+/// with `--json`). Errors go to stderr — `error: <message>` normally, or a
+/// `{"error": ...}` JSON object with `--json` — and stdout stays empty, so
+/// `cae --json <cmd> | jq ...` only ever parses successful payloads.
 pub fn run() -> i32 {
-    let cli = Cli::parse();
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(err) => {
+            use clap::error::ErrorKind;
+            // Help, version, and a bare invocation (which prints help) are
+            // requests for information, not errors. Everything else — usage
+            // errors included — is exit 1, keeping exit 2 exclusive for
+            // doctor failures.
+            match err.kind() {
+                ErrorKind::DisplayHelp | ErrorKind::DisplayVersion => {
+                    let _ = err.print(); // stdout
+                    return 0;
+                }
+                ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => {
+                    // A bare invocation is a help request, not an error —
+                    // but clap renders this kind to stderr. Print the help
+                    // to stdout instead (the documented convention).
+                    let _ = Cli::command().print_help();
+                    println!();
+                    return 0;
+                }
+                _ => {
+                    let _ = err.print(); // stderr
+                    return 1;
+                }
+            }
+        }
+    };
     match dispatch(&cli) {
         Ok(code) => code,
         Err(e) => {
