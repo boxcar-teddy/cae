@@ -99,6 +99,8 @@ done
 
 cp -R templates specification docs "$PKG/"
 cp README.md VERSION "$PKG/"
+cp scripts/install.ps1 scripts/install.sh "$PKG/"
+chmod +x "$PKG/install.sh" 2>/dev/null || true
 
 BIN_HASH="$(sha256sum "$PKG/bin/cae" 2>/dev/null | cut -d' ' -f1 || shasum -a 256 "$PKG/bin/cae" | cut -d' ' -f1)"
 BUILT_AT="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
@@ -106,8 +108,8 @@ cat > "$PKG/RELEASE-NOTES.txt" <<EOF
 CAE $VERSION_FULL - $PLATFORM
 Built:   $BUILT_AT
 Commit:  $COMMIT
-Plugin:  cae-opencode $PLUGIN_VERSION (source bundle; run npm install in
-         opencode-plugin/ after copying it into your project)
+Plugin:  cae-opencode $PLUGIN_VERSION (source bundle; install.sh /
+         install.ps1 install it GLOBALLY and run npm install for it)
 Binary:  bin/cae
 SHA256:  $BIN_HASH
 
@@ -116,11 +118,15 @@ created or published by this script; publication requires explicit
 authorization.
 
 Quick start (see README.md and docs/installation.md):
-  1. Put bin/cae on your PATH (or invoke by full path).
-  2. In your project: copy templates/*.md to the project root, run
+  1. Run the installer from this directory:
+       ./install.sh        (chmod +x install.sh if needed)
+     It installs the cae binary AND the OpenCode plugin GLOBALLY (the
+     OpenCode config directory's plugins folder - active for every
+     project), then runs npm install for the plugin. Options:
+     --install-dir DIR, --skip-plugin, --add-to-path (see --help).
+  2. Restart any running OpenCode server so it loads the plugin.
+  3. In a CAE project: copy templates/*.md to the project root, run
      cae init, adapt .cae/models.toml (docs/models.md).
-  3. Install the OpenCode plugin: copy opencode-plugin/ to
-     <project>/.opencode/plugins/cae and run npm install there.
   4. cae start  /  cae status  /  cae stop  /  cae halt
 EOF
 

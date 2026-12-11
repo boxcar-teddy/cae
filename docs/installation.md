@@ -45,26 +45,44 @@ files. See [models.md](models.md) for adapting the registry to your models.
 
 ## Install the OpenCode plugin
 
-Copy (or link) the plugin directory into the project, then install its
-dependencies:
+**From a release package (the standard path):** run the installer from the
+unpacked package. It installs the `cae` binary and the plugin **globally**
+— into the OpenCode config directory's `plugins/` folder, so it is active
+for every project — and runs `npm install` for the plugin's dependencies:
+
+```text
+# Windows (from the package root)
+powershell -ExecutionPolicy Bypass -File install.ps1
+
+# Linux / macOS
+./install.sh
+```
+
+Both installers are global-only by design (one install, every project);
+options: `-InstallDir`/`--install-dir` (binary location),
+`-SkipPlugin`/`--skip-plugin`, `-AddToPath`/`--add-to-path`. Restart any
+running OpenCode server afterwards so it loads the plugin.
+
+**Manually / from a source checkout:** copy the plugin into the OpenCode
+config directory's `plugins/` subdirectory and install its dependencies:
 
 ```sh
-mkdir -p .opencode/plugins
-cp -r /path/to/cae/plugins/opencode .opencode/plugins/cae
-cd .opencode/plugins/cae
+mkdir -p ~/.config/opencode/plugins
+cp -r /path/to/cae/plugins/opencode ~/.config/opencode/plugins/cae
+cd ~/.config/opencode/plugins/cae
 npm install
 ```
 
-OpenCode discovers plugin package directories in `.opencode/plugins/`
-directories — project-local (the directory OpenCode is started from) and
-global (the config directory's `plugins/` subdirectory:
-`~/.config/opencode/plugins/`, Windows `C:\Users\<user>\.config\opencode\
-plugins\`). A global install makes CAE available to every project —
-verified against OpenCode 2.4.6 on 2026-12-11; the controller is still
-per-project (each project has its own `.cae/`, and the plugin is idle where
-none exists). Install it one way only: a global and a project-local copy
-both load if both are present. Restart the OpenCode server after
-installing. Full details and caveats: `plugins/opencode/README.md`.
+The config directory is `~/.config/opencode` (Windows
+`C:\Users\<user>\.config\opencode\plugins\`; `$XDG_CONFIG_HOME/opencode/
+plugins/` where XDG is honored). Global discovery is verified against
+OpenCode 2.4.6 (2026-12-11). The controller stays per-project (each
+project has its own `.cae/`); the plugin is idle where none exists.
+
+OpenCode also supports a project-local copy (`<project>/.opencode/plugins/
+cae`, discovered from the directory OpenCode is started from) — but
+install it ONE way only: a global and a project-local copy both load if
+both are present. Full details and caveats: `plugins/opencode/README.md`.
 
 Verify via the OpenCode server log — the plugin logs
 `[cae] plugin v<version> loaded ...` when its setup runs

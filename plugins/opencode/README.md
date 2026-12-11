@@ -112,30 +112,11 @@ real-session acceptance run.
 
 ## Install
 
-OpenCode discovers plugin package directories in `.opencode/plugins/`
-directories (project-local and global), loads the package's `exports` map
-(`src/index.ts` here — the server part, which serves both TUI and Desktop
-clients), and the package needs its dependencies installed (`npm install`
-inside the plugin directory; Node.js >= 20).
-
-### Per project
-
-```sh
-# from the project root — start OpenCode from the project directory
-mkdir -p .opencode/plugins
-cp -r /path/to/cae/plugins/opencode .opencode/plugins/cae
-cd .opencode/plugins/cae
-npm install
-```
-
-Project-local discovery scans the directory OpenCode is started from
-(verified: passing the project only as a directory argument did not
-discover its `.opencode/plugins/` in `run --standalone` mode).
-
-### Global (every project) — verified
-
-Copy the plugin into the OpenCode **config directory's** `plugins/`
-subdirectory:
+**The standard install is GLOBAL** — one install, every project. The
+release package ships installers that do exactly this (`install.ps1` /
+`install.sh` at the package root: they install the `cae` binary and copy
+this plugin into the OpenCode config directory's `plugins/` folder, then
+run `npm install`). Manually, the same thing is:
 
 ```sh
 mkdir -p ~/.config/opencode/plugins
@@ -151,15 +132,32 @@ discovered for **every** project — verified 2026-12-11 with a sandboxed
 in the server log). The controller stays per-project: the plugin reads each
 project's own `.cae/controller.json` and is idle where none exists.
 
-After installing or removing, restart the OpenCode server/service (config
-directory changes under watch reload automatically, but a fresh install
-should be picked up by a restart to be safe).
+OpenCode loads the package's `exports` map (`src/index.ts` here — the
+server part, which serves both TUI and Desktop clients); the package needs
+its dependencies installed (`npm install` inside the plugin directory;
+Node.js >= 20). After installing or removing, restart the OpenCode
+server/service (config directory changes under watch reload automatically,
+but a fresh install should be picked up by a restart to be safe).
+
+### Per project (alternative — not what the installers do)
+
+```sh
+# from the project root — start OpenCode from the project directory
+mkdir -p .opencode/plugins
+cp -r /path/to/cae/plugins/opencode .opencode/plugins/cae
+cd .opencode/plugins/cae
+npm install
+```
+
+Project-local discovery scans the directory OpenCode is started from
+(verified: passing the project only as a directory argument did not
+discover its `.opencode/plugins/` in `run --standalone` mode).
 
 **Install it one way only.** If a plugin exists both globally and
 project-local, OpenCode loads **both** copies (verified) — the duplicate
 `/cae-*` commands and controller client are at best redundant. When
-updating CAE, re-copy to whichever location you use and re-run
-`npm install`.
+updating CAE, re-run the package installer (it replaces the global copy)
+or re-copy to whichever location you use and re-run `npm install`.
 
 ### Verify
 

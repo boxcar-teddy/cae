@@ -1330,3 +1330,50 @@ This session — controller, gateway and the simulated-client integration suite:
 - The background service (28894) will load the plugin on its next restart -
   NOT restarted by this work (the active session may depend on it). The
   plugin is idle in projects without `.cae/`.
+
+## T-043: Release package installers - complete (user-directed)
+
+- User requirement: the release build must include the binaries and
+  installation instructions, plus a PowerShell and a bash installation
+  script so a user can simply download and run; and installations should
+  ALWAYS go to OpenCode as GLOBAL (per-user instruction).
+- New `scripts/install.ps1` + `scripts/install.sh` (shipped at the
+  package root by package.ps1/package.sh):
+  - copy the cae binary to an install dir (Windows default
+    %LOCALAPPDATA%\cae\bin, Unix default ~/.local/bin; -InstallDir /
+    --install-dir; optional -AddToPath / --add-to-path adds it to PATH,
+    otherwise guidance is printed - never silently).
+  - install the OpenCode plugin GLOBALLY - the OpenCode config directory's
+    plugins/ folder (~/.config/opencode/plugins/cae; 
+    honored) - replacing any existing copy, then npm install (Node >= 20 +
+    npm checked; -SkipPlugin / --skip-plugin for binary-only). Global-only
+    by design (one install, every project); the controller stays
+    per-project and the plugin is idle without .cae/.
+  - print next steps (restart OpenCode; cae init; cae start/...).
+  - they only add files; never modify existing OpenCode config; never
+    publish.
+- Packaging: install.ps1/install.sh copied into the package; RELEASE-NOTES
+  quick start rewritten around the installers; Plugin line updated.
+- Docs restructured global-first: docs/installation.md (installer = the
+  standard path; manual global copy; project-local demoted to an
+  alternative with the both-load warning), plugins/opencode/README.md
+  (Install section: global standard + what the installers do, per-project
+  as "alternative - not what the installers do"), scripts/README.md (new
+  "The installers" section + package tree).
+- Release rebuilt: scripts/release.ps1 -> dist/cae-2026.12.11+build-13-
+  windows-x86_64.zip (1193 KB) + sha256 0127a695...; all SEMVER checks
+  passed; package contains bin/, opencode-plugin/, templates/,
+  specification/, docs/, install.ps1, install.sh, README, VERSION,
+  RELEASE-NOTES. (build-13 binary = build-12 binary; only the notes wording
+  changed between them; stale build-7/11/12 artifacts removed.)
+- Verification: install.ps1 REAL run from the build-11 package -> binary
+  installed + verified (cae 2026.12.11), PATH note correct (opt-in), global
+  plugin REPLACED (221 packages, npm install ok), user config verified:
+  only plugins/ added, all pre-existing files intact. install.sh: bash -n
+  clean; full logic run under git bash with an isolated fake package +
+  fake HOME (binary + version verified, global plugin into the fake home +
+  npm install, exit 0); --help shows usage only (an ordering bug - banner
+  before arg parsing - caught and fixed); --skip-plugin run + unknown-arg
+  exit 2 verified. Real Linux/macOS execution still not possible here
+  (honest scope, as T-039/T-041).
+- scripts/install.sh committed executable (100755).

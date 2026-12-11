@@ -13,7 +13,10 @@
       - templates/             distributable project templates
       - specification/         protocol / commands / states / client interface
       - docs/                  user guides and integration notes
-      - README.md, RELEASE-NOTES.txt
+      - install.ps1, install.sh  one-step installers: cae binary + the
+                               OpenCode plugin installed GLOBALLY (the
+                               OpenCode config directory's plugins folder)
+      - README.md, VERSION, RELEASE-NOTES.txt
 
     This script PREPARES artifacts only. It never publishes: no cargo
     publish, no npm publish, no git tag, no release creation. Publication
@@ -111,14 +114,16 @@ Copy-Item "specification" $PkgDir -Recurse
 Copy-Item "docs" $PkgDir -Recurse
 Copy-Item "README.md" $PkgDir
 Copy-Item "VERSION" $PkgDir
+Copy-Item "scripts\install.ps1" $PkgDir
+Copy-Item "scripts\install.sh" $PkgDir
 
 $BinHash = (Get-FileHash (Join-Path $PkgDir "bin\cae.exe") -Algorithm SHA256).Hash.ToLower()
 $Notes = @"
 CAE $VersionFull - $Platform
 Built:   $(Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz")
 Commit:  $Commit
-Plugin:  cae-opencode $PluginVersion (source bundle; run npm install in
-         opencode-plugin/ after copying it into your project)
+Plugin:  cae-opencode $PluginVersion (source bundle; install.ps1 /
+         install.sh install it GLOBALLY and run npm install for it)
 Binary:  bin/cae.exe
 SHA256:  $BinHash
 
@@ -127,11 +132,15 @@ created or published by this script; publication requires explicit
 authorization.
 
 Quick start (see README.md and docs/installation.md):
-  1. Put bin/cae.exe on your PATH (or invoke by full path).
-  2. In your project: copy templates/*.md to the project root, run
+  1. Run the installer from this directory:
+       powershell -ExecutionPolicy Bypass -File install.ps1
+     It installs the cae binary AND the OpenCode plugin GLOBALLY (the
+     OpenCode config directory's plugins folder - active for every
+     project), then runs npm install for the plugin. Options:
+     -InstallDir DIR, -SkipPlugin, -AddToPath (see the script header).
+  2. Restart any running OpenCode server so it loads the plugin.
+  3. In a CAE project: copy templates/*.md to the project root, run
      ``cae init``, adapt .cae/models.toml (docs/models.md).
-  3. Install the OpenCode plugin: copy opencode-plugin/ to
-     <project>/.opencode/plugins/cae and run npm install there.
   4. cae start  /  cae status  /  cae stop  /  cae halt
 "@
 Set-Content -Path (Join-Path $PkgDir "RELEASE-NOTES.txt") -Value $Notes -Encoding UTF8

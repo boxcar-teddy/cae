@@ -62,11 +62,35 @@ cae-<version>-<platform>/
 ├── specification/       protocol.md, commands.md, states.md,
 │                        client-interface.md
 ├── docs/                user guides + integration notes
+├── install.ps1          Windows one-step installer (cae binary + the
+│                        OpenCode plugin, installed GLOBALLY)
+├── install.sh           Linux/macOS one-step installer
 ├── README.md
 ├── VERSION              the full project version (YYYY.M.D+build-<N>)
 └── RELEASE-NOTES.txt    version, commit, build time, binary SHA256,
                          quick start, the NOT-PUBLISHED status line
 ```
+
+## The installers
+
+`install.ps1` / `install.sh` (shipped at the package root) give a
+downloaded package a one-command install:
+
+- copy the `cae` binary to an install directory (Windows default
+  `%LOCALAPPDATA%\cae\bin`, Linux/macOS default `~/.local/bin`; override
+  with `-InstallDir` / `--install-dir`; optional `-AddToPath` /
+  `--add-to-path` adds it to PATH)
+- install the OpenCode plugin **GLOBALLY** — into the OpenCode config
+  directory's `plugins/` folder (`~/.config/opencode/plugins/cae`,
+  `$XDG_CONFIG_HOME` honored) — so it is active for every project, and run
+  `npm install` there (Node.js >= 20 checked; `-SkipPlugin` /
+  `--skip-plugin` for a binary-only install)
+
+Global-only is deliberate: one install, every project; the controller
+stays per-project and the plugin is idle where no `.cae/` exists. An
+existing global plugin directory is replaced (re-run the installer to
+update). The installers only add files — they never modify existing
+OpenCode configuration and never publish anything.
 
 ## Project versioning
 

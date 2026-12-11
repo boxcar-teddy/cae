@@ -17,11 +17,11 @@ model:
 
 task:
   current: null
-  last_completed: T-042
+  last_completed: T-043
   next: null
 
 blockers: []
-last_updated: 2026-12-11T20:23:00Z
+last_updated: 2026-12-11T21:25:00Z
 ```
 
 ## Notes
@@ -213,7 +213,21 @@ last_updated: 2026-12-11T20:23:00Z
   log line alongside DCP/tps-meter; clean run). The 28894 service picks it
   up on its next restart (not restarted - active session may depend on it).
   Only the new plugins\ subdirectory was added to the user's config dir.
-- ALL TASKS.md ITEMS COMPLETE (T-001..T-042). The project is at a release
+- T-043 COMPLETE (user-directed): release package installers.
+  `scripts/install.ps1` + `scripts/install.sh` ship at the package root:
+  one command installs the cae binary (default dir + optional PATH add) and
+  the OpenCode plugin GLOBALLY (config-dir plugins/, replacing any existing
+  copy, npm install; global-only by user instruction). RELEASE-NOTES quick
+  start + docs restructured global-first. Release rebuilt:
+  dist/cae-2026.12.11+build-13-windows-x86_64.zip (1193 KB, sha256
+  0127a695...), all SEMVER checks passed. Verified: install.ps1 real run
+  (binary + global plugin replace + npm install; user config intact - only
+  plugins/ added); install.sh logic-verified under git bash with an isolated
+  fake home (an arg-ordering bug in --help caught and fixed); real
+  Linux/macOS run not possible here (honest scope). This machine now has
+  the binary at %LOCALAPPDATA%\cae\bin and the global plugin (build-11
+  install; identical source to build-13).
+- ALL TASKS.md ITEMS COMPLETE (T-001..T-043). The project is at a release
   decision point: publication and licensing require explicit user
   authorization. Registry name checks done (crates.io: cae-core/cae-protocol/
   cae-cli available, "cae" taken; npm: cae-opencode + @sooke-software/

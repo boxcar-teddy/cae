@@ -63,3 +63,4 @@ without verification. Subtasks are indented.
 - [x] T-040 Project versioning: calendar-versioned semver `YYYY.M.D+build-<N>` in a VERSION file, refreshed on every build and every check-in (update-version scripts + git pre-commit hook)
 - [x] T-041 One-command release build scripts (release.ps1 / release.sh): version refresh + tests + packaging, SEMVER enforced in every release file - prepared, not published
 - [x] T-042 Global plugin install investigated and verified (OpenCode config-dir plugins/ discovery); docs updated with verified facts + caveats - no CAE code change
+- [x] T-043 Release package installers (install.ps1 / install.sh): one-command install of the cae binary + OpenCode plugin, GLOBAL by design; release rebuilt with installers; install.ps1 verified by a real run, install.sh logic-verified under git bash (isolated home)
