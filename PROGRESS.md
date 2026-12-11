@@ -1377,3 +1377,31 @@ This session — controller, gateway and the simulated-client integration suite:
   exit 2 verified. Real Linux/macOS execution still not possible here
   (honest scope, as T-039/T-041).
 - scripts/install.sh committed executable (100755).
+
+## T-044: Distribution link integrity - complete (user-reported)
+
+- User report: the distribution did not include the images folder, so the
+  packaged README.md had a broken image link.
+- Programmatic audit of every relative link/image in the shipped files:
+  the README also linked scripts/README.md (not shipped), and
+  docs/plugin-development.md linked ../crates/cae-protocol/src/,
+  ../plugins/opencode/ and ../plugins/opencode/tests/ (source-only paths).
+  All other relative links resolved (docs cross-links, ../specification/*,
+  plugin README, templates, specification - no relative links there).
+- Fixes:
+  - package.ps1 / package.sh now ship `images/` (cae-logo.png, 1.16 MB -
+    the packaged README renders intact offline) and `scripts/README.md`
+    (under `scripts/`, the packaging/versioning/installer docs).
+  - The three source-only links in docs/plugin-development.md became
+    absolute GitHub URLs (resolve in both repo and package contexts);
+    `../specification/` links stay relative (specification ships).
+  - Package content lists updated (script headers, scripts/README tree).
+- Rebuilt: dist/cae-2026.12.11+build-15-windows-x86_64.zip (2113 KB) +
+  sha256 3ff26d36f57a37ac77d18d6d271321b46ddce502609eb278c89d9ed36416bf08.
+  Binary unchanged since the last full test run (build-12; docs/tooling
+  changes only, so packaged with -SkipBuild); stale build-13 artifact
+  removed.
+- Verification: link check over the packaged README.md + docs/*.md +
+  opencode-plugin/README.md -> 27 relative links/images checked,
+  0 broken; zip entries verified (images/cae-logo.png and
+  scripts/README.md present; sha256 file matches).

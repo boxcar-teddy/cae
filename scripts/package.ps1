@@ -13,6 +13,9 @@
       - templates/             distributable project templates
       - specification/         protocol / commands / states / client interface
       - docs/                  user guides and integration notes
+      - images/                README logo asset (the packaged README
+                               links it - keeping the README intact)
+      - scripts/README.md      packaging / versioning / installer docs
       - install.ps1, install.sh  one-step installers: cae binary + the
                                OpenCode plugin installed GLOBALLY (the
                                OpenCode config directory's plugins folder)
@@ -112,6 +115,9 @@ foreach ($f in @("package.json", "package-lock.json", "tsconfig.json", "README.m
 Copy-Item "templates" $PkgDir -Recurse
 Copy-Item "specification" $PkgDir -Recurse
 Copy-Item "docs" $PkgDir -Recurse
+Copy-Item "images" $PkgDir -Recurse
+New-Item -ItemType Directory -Path (Join-Path $PkgDir "scripts") | Out-Null
+Copy-Item "scripts\README.md" (Join-Path $PkgDir "scripts")
 Copy-Item "README.md" $PkgDir
 Copy-Item "VERSION" $PkgDir
 Copy-Item "scripts\install.ps1" $PkgDir

@@ -10,7 +10,10 @@
 #   - templates/           distributable project templates
 #   - specification/       protocol / commands / states / client interface
 #   - docs/                user guides and integration notes
-#   - README.md, RELEASE-NOTES.txt
+#   - images/              README logo asset (the packaged README links it)
+#   - scripts/README.md    packaging / versioning / installer docs
+#   - install.ps1, install.sh  one-step installers (binary + GLOBAL plugin)
+#   - README.md, VERSION, RELEASE-NOTES.txt
 #
 # This script PREPARES artifacts only. It never publishes: no cargo
 # publish, no npm publish, no git tag, no release creation. Publication
@@ -97,7 +100,9 @@ for f in package.json package-lock.json tsconfig.json README.md; do
     [ -f "plugins/opencode/$f" ] && cp "plugins/opencode/$f" "$PKG/opencode-plugin/"
 done
 
-cp -R templates specification docs "$PKG/"
+cp -R templates specification docs images "$PKG/"
+mkdir -p "$PKG/scripts"
+cp scripts/README.md "$PKG/scripts/"
 cp README.md VERSION "$PKG/"
 cp scripts/install.ps1 scripts/install.sh "$PKG/"
 chmod +x "$PKG/install.sh" 2>/dev/null || true

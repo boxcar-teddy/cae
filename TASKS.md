@@ -64,3 +64,4 @@ without verification. Subtasks are indented.
 - [x] T-041 One-command release build scripts (release.ps1 / release.sh): version refresh + tests + packaging, SEMVER enforced in every release file - prepared, not published
 - [x] T-042 Global plugin install investigated and verified (OpenCode config-dir plugins/ discovery); docs updated with verified facts + caveats - no CAE code change
 - [x] T-043 Release package installers (install.ps1 / install.sh): one-command install of the cae binary + OpenCode plugin, GLOBAL by design; release rebuilt with installers; install.ps1 verified by a real run, install.sh logic-verified under git bash (isolated home)
+- [x] T-044 Distribution link integrity: package ships images/ + scripts/README.md; source-only doc links made absolute; all 27 relative links in the package verified to resolve

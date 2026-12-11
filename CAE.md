@@ -17,11 +17,11 @@ model:
 
 task:
   current: null
-  last_completed: T-043
+  last_completed: T-044
   next: null
 
 blockers: []
-last_updated: 2026-12-11T21:25:00Z
+last_updated: 2026-12-11T21:38:00Z
 ```
 
 ## Notes
@@ -227,7 +227,21 @@ last_updated: 2026-12-11T21:25:00Z
   Linux/macOS run not possible here (honest scope). This machine now has
   the binary at %LOCALAPPDATA%\cae\bin and the global plugin (build-11
   install; identical source to build-13).
-- ALL TASKS.md ITEMS COMPLETE (T-001..T-043). The project is at a release
+- T-044 COMPLETE (user-reported): distribution link integrity. The release
+  package now ships `images/` (the README logo) and `scripts/README.md`;
+  the three source-only links in docs/plugin-development.md became absolute
+  GitHub URLs. Rebuilt dist/cae-2026.12.11+build-15-windows-x86_64.zip
+  (2113 KB, sha256 3ff26d36...); programmatic link check over the packaged
+  README + docs + plugin README: 27 relative links/images, 0 broken.
+- "CAE MODELS" (user, 2026-12-11): this project has NO .cae/ and no
+  controller has ever run here - there is no live model registry for the cae
+  repo itself. The only CAE-initialized project on this machine is the
+  acceptance project; `cae models` there (installed global binary) reports
+  its persisted registry: Qwen4_Q4 / Qwen4_Q8 / Qwen4_BF16 (ai-box
+  Qwen4-35B-A3B variants, unverified, no live client, controller not
+  running). Dogfooding CAE on this repo would need `cae init` + `cae start`
+  (explicit user direction).
+- ALL TASKS.md ITEMS COMPLETE (T-001..T-044). The project is at a release
   decision point: publication and licensing require explicit user
   authorization. Registry name checks done (crates.io: cae-core/cae-protocol/
   cae-cli available, "cae" taken; npm: cae-opencode + @sooke-software/

@@ -62,6 +62,10 @@ cae-<version>-<platform>/
 ├── specification/       protocol.md, commands.md, states.md,
 │                        client-interface.md
 ├── docs/                user guides + integration notes
+├── images/              README logo asset (the packaged README links it —
+│                        kept so the README renders intact offline)
+├── scripts/
+│   └── README.md        this file (packaging / versioning / installer docs)
 ├── install.ps1          Windows one-step installer (cae binary + the
 │                        OpenCode plugin, installed GLOBALLY)
 ├── install.sh           Linux/macOS one-step installer

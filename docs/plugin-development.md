@@ -12,12 +12,12 @@ for building a plugin for a **new** host (or adapting the OpenCode one).
 - [`specification/protocol.md`](../specification/protocol.md) — the wire
   contract: transport, roles, every method and payload, error codes, timeout
   and watchdog semantics.
-- [`crates/cae-protocol/src/`](../crates/cae-protocol/src/) — the Rust message
+- [`crates/cae-protocol/src/`](https://github.com/boxcar-teddy/cae/tree/main/crates/cae-protocol/src) — the Rust message
   types (the wire truth; `messages.rs` is the payload catalogue).
 
 ## Architecture to mirror
 
-The reference implementation is [`plugins/opencode/`](../plugins/opencode/)
+The reference implementation is [`plugins/opencode/`](https://github.com/boxcar-teddy/cae/tree/main/plugins/opencode)
 (TypeScript, OpenCode V2). Its structure separates cleanly into host-specific
 and host-independent parts — keep that split in a new plugin:
 
@@ -60,7 +60,7 @@ Key design rules (from the project decisions):
    cancellation, model selection/listing, and (optionally) user commands over
    a one-shot Operator connection.
 4. **Test without the host**: the OpenCode plugin's test suite
-   ([`plugins/opencode/tests/`](../plugins/opencode/tests/)) runs the real
+   ([`plugins/opencode/tests/`](https://github.com/boxcar-teddy/cae/tree/main/plugins/opencode/tests)) runs the real
    plugin code against a **stub TCP controller** (serving both the client
    protocol and `ctl.*`, with per-method responders and wire-junk/drop
    simulation) and a **fake host context**. Mirror this: a stub controller
