@@ -950,3 +950,43 @@ This session — controller, gateway and the simulated-client integration suite:
   `session_idle`; the real client does not).
 - T-034 remaining: round 2 (multi-turn tasks, STOP mid-task, restart, HALT
   mid-task, no-further-dispatch, no-auto-restart) and honest recording.
+
+### T-034 rounds 2-3: acceptance complete
+
+- Round 2 (five substantive tasks): the model completed all five in one ~6
+  minute turn; at turn end the controller evaluated and transitioned
+  RUNNING -> COMPLETED ("all tasks completed and verified"), then exited -
+  the turn-end fix verified end-to-end (round 1 had stalled here).
+- Round 3 (two-phase tasks designed to span turns): phase-1 turn for T-001
+  ended 17:25:49 and the controller AUTOMATICALLY dispatched T-001 attempt 2
+  at turn end - no user action. Both two-phase tasks spanned two turns each
+  (recorded in the acceptance project's own CAE.md by the model). T-002/T-004
+  (single-phase) were completed and marked in the same turn.
+- CAE STOP mid-task: issued 17:29:07 during an active turn -> RUNNING ->
+  STOPPING ("stop requested; current turn finishing"); the turn completed
+  17:33:32 -> STOPPING -> INACTIVE ("graceful stop completed") via turn-end
+  evaluation; controller exited; no further dispatch. The model finished all
+  remaining tasks during that final turn; the pending stop correctly took
+  precedence over all-tasks-complete (settled INACTIVE, not COMPLETED).
+- Restart: `cae start` 17:37:09 -> INACTIVE -> RUNNING; controller re-kicked
+  and dispatched the remaining task (T-005) automatically.
+- CAE HALT mid-task: issued 17:39:11 during the active T-005 turn ->
+  RUNNING -> HALTING (durable before the bounded cancel wait) ->
+  client.cancel -> plugin reported `cancellation result: interrupted=true`
+  -> HALTING -> HALTED; interruption correctly attributed to CAE halt (not
+  user takeover); controller exited settled at HALTED. No further dispatch;
+  no cae process 30s later (no auto-restart); halted task left no partial
+  artifact.
+- Honest notes: (1) the model repeatedly batched more work per turn than the
+  one-task-per-turn rule expected - two-phase task wording was needed to
+  force turn boundaries; (2) an interrupted turn counts toward
+  failure_count (honest bookkeeping; cleared by explicit start); (3) the
+  plugin's client keeps retrying after the controller exits (by design - it
+  enables restart; a settled controller is not distinguishable from a
+  transient one client-side); (4) round 1's register-time race (plugin
+  reports idle before any prompt, so a user prompt can merge with the first
+  continuation) remains a known UX wrinkle, not a correctness bug.
+- T-034 verdict: PASS. All criteria verified against a real OpenCode session
+  (v2.4.6, dedicated server on port 28901, session ses_d9a1398adffe...).
+  Evidence: acceptance project `.cae/events.jsonl` / `state.json` /
+  `PROGRESS.md` and the controller logs quoted above.

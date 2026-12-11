@@ -17,11 +17,11 @@ model:
 
 task:
   current: null
-  last_completed: T-032
-  next: T-034
+  last_completed: T-034
+  next: T-035
 
 blockers: []
-last_updated: 2026-12-11T17:05:00Z
+last_updated: 2026-12-11T17:50:00Z
 ```
 
 ## Notes
@@ -29,11 +29,11 @@ last_updated: 2026-12-11T17:05:00Z
 - The `state: INACTIVE` above is a human-readable development-session flag,
   NOT controller state. The CAE controller has never been run on this
   project (no `.cae/`, no state.json, no controller process), so this
-  project is not dogfooding CAE yet — consistent with the decision to keep
-  building the plugin before running it for real. Autonomous execution is
-  not yet functional end-to-end: the plugin can now execute continuations
-  (T-028), cancellations (T-029), model selection (T-030), and in-client
-  control commands (T-031), but real acceptance proof is T-034.
+  project is not dogfooding CAE yet - consistent with the decision to keep
+  building the plugin before running it for real. Autonomous execution IS
+  now demonstrated end-to-end against a real OpenCode session (T-034 PASS:
+  continuation, STOP, restart, HALT all verified; see PROGRESS.md), though
+  this project itself still does not run under CAE.
   Starting CAE for real is `cae init` + `cae start` (a control command through
   the controller), not an edit to this file.
 - Research phase completed; see PROGRESS.md and docs/opencode-integration-notes.md.
@@ -110,14 +110,20 @@ last_updated: 2026-12-11T17:05:00Z
 - These are simulated-client / simulated-context tests, not real OpenCode
   verification; that is T-034. Session-list/bus runtime shapes are handled
   defensively and confirmed there.
-- T-034 underway: acceptance project `C:\code\sooke-software\cae-acceptance`
-  (dedicated `opencode serve` on port 28901; the user's own service on 28894
-  untouched). First real turn exposed a real gap: OpenCode 2.4.6 server mode
-  does not emit `session.idle` in the headless flow, so the controller's only
-  post-turn trigger never fired (runs stalled after turn 1; STOP during a busy
-  turn could hang in STOPPING). Fixed by treating turn-end events
-  (execution_succeeded/failed/interrupted) as first-class evaluation triggers;
-  3 new regression tests, 171/171 workspace tests green. Round 2 (multi-turn
-  tasks, STOP/HALT mid-task, restart) still to do. See PROGRESS.md.
-- Next: finish T-034 round 2, then T-035 (DCP coexistence), then
+- T-034 COMPLETE (acceptance PoC, real OpenCode session): acceptance project
+  `C:\code\sooke-software\cae-acceptance` (dedicated `opencode serve` on port
+  28901; the user's own service on 28894 untouched). Round 1 exposed a real
+  gap: OpenCode 2.4.6 server mode does not emit `session.idle` in the headless
+  flow, so the controller's only post-turn trigger never fired (runs stalled
+  after turn 1; STOP during a busy turn could hang in STOPPING). Fixed by
+  treating turn-end events (execution_succeeded/failed/interrupted) as
+  first-class evaluation triggers (commit ae92872; 3 new regression tests;
+  171/171 workspace tests green). Rounds 2-3 then verified every criterion
+  against the real session: automatic continuation across turns without user
+  input (two-phase tasks redispatched at turn end), STOP mid-task (STOPPING ->
+  turn end -> INACTIVE), restart (INACTIVE -> RUNNING -> auto-dispatch), HALT
+  mid-task (interrupted=yes -> HALTED -> controller exit), no further
+  dispatch, no auto-restart. Evidence in PROGRESS.md and the acceptance
+  project's `.cae/` records.
+- Next: T-035 (DCP coexistence + Desktop/TUI findings), then
   docs/packaging (T-036..T-039).

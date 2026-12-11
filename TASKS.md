@@ -51,7 +51,7 @@ without verification. Subtasks are indented.
 ## 5. Integration and acceptance
 
 - [x] T-033 Simulated-client integration suite in Rust covering the full spec test matrix (idle->continue, multi-task, stop mid-task, halt mid-inference, halt mid-tool, queued-continuation halt, duplicate idle, concurrent commands, disconnect/reconnect, restart recovery, corrupted state, unauthorized commands, unsupported capabilities, multiple projects)
-- [ ] T-034 Acceptance PoC with a real OpenCode session: test project with several tasks, cae init, plugin installed, model selected, CAE START, automatic continuation across tasks without user "next"/"continue", CAE STOP mid-task, restart, CAE HALT, no further dispatch, no auto-restart. Record evidence in PROGRESS.md
+- [x] T-034 Acceptance PoC with a real OpenCode session: test project with several tasks, cae init, plugin installed, model selected, CAE START, automatic continuation across tasks without user "next"/"continue", CAE STOP mid-task, restart, CAE HALT, no further dispatch, no auto-restart. Record evidence in PROGRESS.md
 - [ ] T-035 Verify coexistence with DCP plugin and existing OpenCode config (no config damage); verify Desktop vs TUI behavior and document findings
 
 ## 6. Documentation and packaging
