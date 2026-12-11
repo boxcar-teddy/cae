@@ -238,3 +238,45 @@ export interface ControllerInfo {
   started_at: string
   controller_version: string
 }
+
+// ---------------------------------------------------------------------------
+// Operator results (ctl.* — issued by in-client commands, T-031).
+// Mirrors cae-protocol messages.rs AckResult / HaltResult / StatusResult;
+// only the fields the commands display are typed, and every field is treated
+// as potentially missing when formatting.
+// ---------------------------------------------------------------------------
+
+/** Response to `ctl.stop` (Rust: AckResult). */
+export interface CtlAckResult {
+  state: string
+  detail: string
+}
+
+/** Response to `ctl.halt` (Rust: HaltResult). */
+export interface CtlHaltResult {
+  state: string
+  /** null/missing when there was nothing active to cancel or no client. */
+  interrupted?: boolean | null
+  active_operations?: string[]
+  detail: string
+}
+
+/** Response to `ctl.status` (Rust: StatusResult); display-relevant subset. */
+export interface CtlStatusResult {
+  state: string
+  state_reason?: string
+  state_since?: string
+  stop_requested?: boolean
+  halt_requested?: boolean
+  client?: { client_id?: string; session_id?: string | null } | null
+  current_task?: string | null
+  last_completed_task?: string | null
+  tasks_total?: number
+  tasks_done?: number
+  next_task?: string | null
+  pending_commands?: string[]
+  blockers?: Array<{ reason?: string } | string>
+  continuation_count?: number
+  no_progress_count?: number
+  failure_count?: number
+}

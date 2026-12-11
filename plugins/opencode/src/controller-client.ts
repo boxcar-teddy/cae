@@ -335,6 +335,17 @@ export class ControllerClient {
     }
   }
 
+  /**
+   * Current operator target (port + token) from a fresh read of
+   * `.cae/controller.json`, or null if none/invalid. Used by in-client
+   * commands (/cae-*) to issue one-shot `ctl.*` operator requests; a fresh
+   * read (not the cached lastInfo) so a controller restart is picked up.
+   */
+  controllerTarget(): { port: number; token: string } | null {
+    const info = this.readControllerInfo()
+    return info === null ? null : { port: info.port, token: info.token }
+  }
+
   // -- connection lifecycle ------------------------------------------------------
 
   private tryConnect(info: ControllerInfo): void {

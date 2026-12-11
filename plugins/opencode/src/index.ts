@@ -30,11 +30,15 @@
  * own model reference before reporting `activated`; `client.listModels`
  * snapshots available models via `ctx.model.list` for availability checks.
  *
- * Still absent (later tasks): /cae-* in-client commands (T-031).
+ * T-031 adds in-client commands: /cae-status, /cae-stop, /cae-halt route
+ * directly to the controller over a short-lived operator connection (the
+ * controller gates `ctl.*` behind `ctl.auth`), and surface their results as
+ * control-only synthetic session messages — never through the model.
  */
 import { Plugin } from "@opencode/plugin"
 
 import { PLUGIN_CAPABILITIES } from "./capabilities.ts"
+import { registerCaeCommands } from "./commands.ts"
 import { ControllerClient } from "./controller-client.ts"
 import { ContinuationGuard, rejectionReason } from "./continuation.ts"
 import type {
@@ -413,6 +417,23 @@ export default Plugin.define({
       },
     })
 
+    // --- in-client commands (T-031) -----------------------------------------
+    // /cae-status, /cae-stop, /cae-halt: user control commands that talk to
+    // the controller directly (one-shot operator connection), never through
+    // the model. Registration failure is logged and non-fatal: the rest of
+    // the plugin (event forwarding, continuations) still works without them.
+    let cmdRegistration: { dispose(): Promise<void> } | null = null
+    try {
+      cmdRegistration = await registerCaeCommands({
+        command: ctx.command,
+        session: ctx.session,
+        getTarget: () => client.controllerTarget(),
+        log,
+      })
+    } catch (err) {
+      log(`failed to register /cae-* commands: ${errMessage(err)}`)
+    }
+
     // --- kick off -----------------------------------------------------------
     // Bind before starting the client so the first registration already
     // carries the session id (rebindSession before connect just stores it).
@@ -424,6 +445,9 @@ export default Plugin.define({
     return () => {
       abort.abort()
       client.stop()
+      if (cmdRegistration !== null) {
+        void cmdRegistration.dispose().catch(() => {})
+      }
       log(`plugin v${PLUGIN_VERSION} unloaded`)
     }
   },

@@ -17,11 +17,11 @@ model:
 
 task:
   current: null
-  last_completed: T-030
-  next: T-031
+  last_completed: T-031
+  next: T-032
 
 blockers: []
-last_updated: 2026-12-11T10:38:39Z
+last_updated: 2026-12-11T15:52:07Z
 ```
 
 ## Notes
@@ -32,8 +32,8 @@ last_updated: 2026-12-11T10:38:39Z
   project is not dogfooding CAE yet — consistent with the decision to keep
   building the plugin before running it for real. Autonomous execution is
   not yet functional end-to-end: the plugin can now execute continuations
-  (T-028), cancellations (T-029), and model selection (T-030), but in-client
-  commands are still pending (T-031), and real acceptance proof is T-034.
+  (T-028), cancellations (T-029), model selection (T-030), and in-client
+  control commands (T-031), but real acceptance proof is T-034.
   Starting CAE for real is `cae init` + `cae start` (a control command through
   the controller), not an edit to this file.
 - Research phase completed; see PROGRESS.md and docs/opencode-integration-notes.md.
@@ -85,9 +85,21 @@ last_updated: 2026-12-11T10:38:39Z
   `model_switch`/`model_list` capabilities now true. Typecheck clean; verified
   by a fake-ctx + stub-controller smoke (list+map / list-failure / switch+
   confirm / not-confirmed / switch-failure; 5/5 stable). T-027/T-028/T-029
-  smokes re-run: no regression.
+  smokes re-run: no regression. T-031 in-client commands: `operator.ts`
+  (one-shot operator RPC — `ctl.auth` then a single `ctl.*` request; the
+  controller gates `ctl.*` behind the Operator role, and the plugin holds the
+  token from `.cae/controller.json`, so no protocol change) and `commands.ts`
+  registering /cae-status, /cae-stop, /cae-halt via `ctx.command.transform`
+  (bare names; executed server-side, never through the model) with results
+  posted as control-only `ctx.session.synthetic` messages (never model input);
+  `controllerTarget()` fresh-reads the controller file; `in_client_commands`
+  capability now true. Typecheck clean; verified by a fake-ctx + stub-controller
+  smoke (status/stop/halt routing + formatting, no-controller message, RPC
+  error + auth failure surfaced, zero model prompts; 5/5 stable) and the
+  T-027..T-030 smokes re-run (no regression; command-registration failure is
+  non-fatal by design).
 - These are simulated-client / simulated-context tests, not real OpenCode
   verification; that is T-034. Session-list/bus runtime shapes are handled
   defensively and confirmed there.
-- Next: T-031..T-032 (in-client commands, unit tests with a stub controller),
-  then the real acceptance PoC (T-034).
+- Next: T-032 (plugin unit tests with a stub controller), then the real
+  acceptance PoC (T-034).

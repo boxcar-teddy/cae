@@ -45,7 +45,7 @@ without verification. Subtasks are indented.
 - [x] T-028 Plugin continuation execution via ctx.session.prompt with structured CAE continuation prompt (reads AGENTS/CAE/TASKS/PROGRESS); duplicate-continuation guard
 - [x] T-029 Plugin cancellation via ctx.session.interrupt with honest result reporting (interrupted true/false, unsupported operations reported)
 - [x] T-030 Plugin model selection via ctx.session.switchModel + confirmation; availability check via ctx.model.list
-- [ ] T-031 Plugin in-client commands (/cae-status, /cae-stop, /cae-halt) routed to controller directly, not through the model
+- [x] T-031 Plugin in-client commands (/cae-status, /cae-stop, /cae-halt) routed to controller directly, not through the model
 - [ ] T-032 Plugin unit tests (message handling, guards) with a stub controller
 
 ## 5. Integration and acceptance

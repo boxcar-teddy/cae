@@ -753,3 +753,74 @@ This session — controller, gateway and the simulated-client integration suite:
   CAE registry `model_id`s equal OpenCode model `id`s (availability matching).
 - Next: T-031 (in-client commands /cae-status, /cae-stop, /cae-halt routed to
   the controller directly, not through the model).
+
+## 2026-12-11 — Plugin in-client commands (T-031)
+
+- Confirmed the control path before implementing:
+  - The controller gates `ctl.*` commands behind the Operator role, granted by
+    `ctl.auth` with the controller token (`on_request`: client connections may
+    only send client.event/client.report; `ctl.status/stop/halt` require an
+    authenticated operator connection). The plugin's client connection
+    therefore CANNOT issue control commands — but the plugin already holds the
+    token (`.cae/controller.json`), so a short-lived operator connection needs
+    no protocol change.
+  - Response shapes (cae-protocol messages.rs): `ctl.stop` →
+    `AckResult{state, detail}`; `ctl.halt` → `HaltResult{state,
+    interrupted: Option<bool>, active_operations, detail}` (None = nothing
+    active / no client); `ctl.status` → `StatusResult{...}` (state, reason,
+    task counters, current/next task, client, flags, blockers, counts).
+    `cmd_halt` can block up to `cancel_timeout_ms` (10s default) waiting for
+    the client cancel, so the halt command gets a 25s window (status/stop 10s).
+  - OpenCode command API (verified against installed @opencode/plugin +
+    official docs): `ctx.command.transform(editor => editor.add({name,
+    description, execute({sessionID, prompt, delivery})}))` — names are BARE
+    (docs example `"security-review"`; the UI renders the `/`), executed
+    server-side independent of the model. Output channel: the plugin context
+    has no toast/emit API, so results are posted with `ctx.session.synthetic`
+    — a control-only session message that does NOT trigger model execution
+    (docs: synthetic messages never run prompt admission/hooks). Command output
+    can never become model input.
+- Implemented:
+  - `plugins/opencode/src/operator.ts` — `ctlRequest(target, method, params,
+    timeoutMs)`: one-shot operator RPC (connect → `ctl.auth` → single `ctl.*`
+    request → resolve/close; rejects on connect error, auth failure, RPC error,
+    or timeout; socket always closed before settling). Self-contained
+    newline-delimited JSON-RPC plumbing rather than reusing the long-lived
+    client ControllerClient.
+  - `plugins/opencode/src/commands.ts` — `registerCaeCommands(deps)`: registers
+    `cae-status`, `cae-stop`, `cae-halt` via `ctx.command.transform`; each
+    command reads a FRESH controller target (`ControllerClient.controllerTarget()`,
+    so a controller restart is picked up), issues the `ctl.*` request, and posts
+    formatted output via `ctx.session.synthetic` to the session the command ran
+    in. Defensive formatting (every StatusResult field optional); honest errors
+    ("CAE status failed: …", "no controller is running for this project. Start
+    one with `cae start`."). Structural API mirrors keep the module runnable
+    outside the OpenCode runtime.
+  - `controller-client.ts` — public `controllerTarget(): {port, token} | null`
+    (fresh `.cae/controller.json` read, not the cached lastInfo).
+  - `protocol.ts` — `CtlAckResult`, `CtlHaltResult`, `CtlStatusResult` mirror
+    types (display subset).
+  - `index.ts` — registers the commands during setup (registration failure is
+    logged and NON-fatal: event forwarding/continuations still work without
+    commands); disposes the command registration on unload.
+  - `capabilities.ts` — `in_client_commands: true` (T-031 implements it).
+- Verification:
+  - `npm run typecheck` clean (strict).
+  - Runtime smoke (fake ctx with command capture + synthetic recording, stub TCP
+    controller serving client.register AND ctl.auth/ctl.status/ctl.stop/
+    ctl.halt), 5/5 stable: (A) /cae-status → ctl.auth+ctl.status on a fresh
+    connection, formatted status (state/reason, 3/10 tasks, current/next task,
+    client, counters), output to the invoking session, ZERO model prompts;
+    (B) /cae-stop → ack formatted; (C) /cae-halt → halt result formatted
+    (interrupted: yes); (D) no controller.json → honest "no controller is
+    running"; (E) controller RPC error surfaced in the output; (F) bad token →
+    "ctl.auth failed: invalid token" surfaced; (G) `controllerTarget()` reads
+    port+token from the file, null when absent.
+  - Re-ran the T-027/T-028/T-029/T-030 smokes: all still pass. The older fake
+    ctxs lack a `command` domain — confirmed the non-fatal fallback logs
+    "failed to register /cae-* commands" and the plugin keeps working.
+- Open question for T-034 (real OpenCode): the bare-name convention (invoke as
+  /cae-status) is from the official docs but not yet exercised in a real
+  session; verify command registration + synthetic visibility there.
+- Next: T-032 (plugin unit tests with a stub controller), then the real
+  acceptance PoC (T-034).
