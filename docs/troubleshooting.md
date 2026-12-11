@@ -13,10 +13,12 @@ Run `cae init` in the project root. It never overwrites existing files.
 **The OpenCode plugin does not load.**
 - Check the OpenCode **server log** for `[cae]` lines (on this development
   machine: `~/.local/share/opencode/log/opencode.log`).
-- `opencode plugin list` / `opencode plugin check`.
-- The plugin directory must be `<project>/.opencode/plugins/cae` (or the
-  global `~/.config/opencode/plugins/cae`) with its `node_modules` installed
-  (`npm install` inside the plugin directory).
+- `opencode plugin list` / `opencode plugin check` report the running
+  service's plugins (most useful for config-array package plugins).
+- The plugin directory must be `<project>/.opencode/plugins/cae` (project
+  OpenCode is started from) or the global `~/.config/opencode/plugins/cae`
+  with its `node_modules` installed (`npm install` inside the plugin
+  directory). If both copies exist, both load — keep one.
 - Restart the OpenCode server after install/removal.
 - The plugin needs OpenCode >= 2.x (V2 plugin API) and Node.js >= 20.
 

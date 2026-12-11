@@ -110,25 +110,32 @@ real-session acceptance run.
   controller address and token from the project's `.cae/controller.json`.
 - Node.js >= 20 (for installing the plugin's dependencies).
 
-## Install (per project)
+## Install
 
-Copy or link this plugin directory into the project's plugins directory,
-then install its dependencies:
+OpenCode discovers plugin package directories in `.opencode/plugins/`
+directories (project-local and global), loads the package's `exports` map
+(`src/index.ts` here — the server part, which serves both TUI and Desktop
+clients), and the package needs its dependencies installed (`npm install`
+inside the plugin directory; Node.js >= 20).
+
+### Per project
 
 ```sh
-# from the project root
+# from the project root — start OpenCode from the project directory
 mkdir -p .opencode/plugins
 cp -r /path/to/cae/plugins/opencode .opencode/plugins/cae
 cd .opencode/plugins/cae
 npm install
 ```
 
-OpenCode discovers plugin package directories in every `.opencode/plugins/`
-directory (project and global `~/.config/opencode/plugins/`); the package's
-`exports` map points at the server part (`src/index.ts`), which runs inside
-the OpenCode server and serves both TUI and Desktop clients.
+Project-local discovery scans the directory OpenCode is started from
+(verified: passing the project only as a directory argument did not
+discover its `.opencode/plugins/` in `run --standalone` mode).
 
-To make the plugin available to every project, install it globally instead:
+### Global (every project) — verified
+
+Copy the plugin into the OpenCode **config directory's** `plugins/`
+subdirectory:
 
 ```sh
 mkdir -p ~/.config/opencode/plugins
@@ -136,12 +143,33 @@ cp -r /path/to/cae/plugins/opencode ~/.config/opencode/plugins/cae
 cd ~/.config/opencode/plugins/cae && npm install
 ```
 
-Verify discovery and health:
+The config directory is `~/.config/opencode` (Windows:
+`C:\Users\<user>\.config\opencode`; on systems honoring XDG it is
+`$XDG_CONFIG_HOME/opencode`). A plugin package directory placed there is
+discovered for **every** project — verified 2026-12-11 with a sandboxed
+`XDG_CONFIG_HOME` against OpenCode 2.4.6 (`loading plugin ... plugins/cae`
+in the server log). The controller stays per-project: the plugin reads each
+project's own `.cae/controller.json` and is idle where none exists.
 
-```sh
-opencode plugin list
-opencode plugin check
-```
+After installing or removing, restart the OpenCode server/service (config
+directory changes under watch reload automatically, but a fresh install
+should be picked up by a restart to be safe).
+
+**Install it one way only.** If a plugin exists both globally and
+project-local, OpenCode loads **both** copies (verified) — the duplicate
+`/cae-*` commands and controller client are at best redundant. When
+updating CAE, re-copy to whichever location you use and re-run
+`npm install`.
+
+### Verify
+
+The definitive check is the OpenCode **server log**: the plugin logs
+`[cae] plugin v<version> loaded (OpenCode <ver>) for <project>` when its
+setup runs (log file: `~/.local/share/opencode/log/opencode.log`; for the
+background service, `opencode service` commands or that file).
+`opencode plugin list` / `opencode plugin check` report the plugins of the
+running (managed) service — they are most useful for config-array package
+plugins; directory plugins are confirmed via the server log line above.
 
 ## Configure
 

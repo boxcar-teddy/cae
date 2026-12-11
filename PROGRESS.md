@@ -1266,3 +1266,46 @@ This session — controller, gateway and the simulated-client integration suite:
   = `2026.12.11+build-7`. release.sh: `bash -n` clean; a real
   Linux/macOS execution was not possible in this environment (platform
   guard rejects Windows) - honest scope, same as T-039.
+
+## T-042: Global plugin install - investigated, verified, documented (no code change)
+
+- User question: can the OpenCode plugin be installed globally? Answer:
+  YES - verified against the installed OpenCode 2.4.6.
+- Method (user config never touched): sandboxed the config home via
+  XDG_CONFIG_HOME / USERPROFILE env overrides in temp dirs; placed the
+  plugin package at `<sandbox>/opencode/plugins/cae` (the global config
+  dir is `<config-root>/opencode` - the first tests failed only because
+  files were placed one level too high); ran `opencode run --standalone`
+  with `--print-logs --log-level debug` in scratch git projects.
+- Findings (machine-verified):
+  - A plugin package directory in the GLOBAL config dir's `plugins/`
+    subdirectory is discovered and loaded for every project: debug log
+    `loading plugin id=<...>\opencode\plugins\cae` + source-file hot-reload
+    watchers. Config dir = `~/.config/opencode` (Windows
+    `C:\Users\<user>\.config\opencode`); the CLI honors XDG_CONFIG_HOME
+    (global dir = `/opencode`).
+  - Project-local discovery scans the directory OpenCode is STARTED FROM;
+    passing a project only as a directory argument did not discover its
+    `.opencode/plugins/` (run --standalone). With CWD=project, BOTH the
+    global and the project-local copy loaded.
+  - Global + project-local copies BOTH load (duplicate id) - install one
+    way only.
+  - `opencode plugin list` queries the RUNNING (managed) service, not
+    local config files - it showed the user's real service plugins even
+    under a sandboxed config home; definitive check for directory plugins
+    is the server log line `[cae] plugin v... loaded`.
+  - The plugin's own projectDir comes from `ctx.location.project.canonical`
+    (per-instance), so a global install stays per-project for the
+    controller (reads each project's `.cae/controller.json`; idle where
+    none exists). No CAE code change needed.
+- A stray managed-service start attempt during testing was refused by the
+  port conflict with the user's real service (28894) - no impact; user
+  service verified healthy and untouched afterwards; all sandbox dirs and
+  test processes removed.
+- Docs updated with the verified facts + caveats: plugins/opencode/README.md
+  (Install section restructured: per-project / global-verified / one-way-only
+  / verify-via-server-log), docs/installation.md, docs/troubleshooting.md,
+  docs/opencode-integration-notes.md (discovery bullet + Desktop section:
+  global discovery now machine-verified, CAE acceptance was project-scoped).
+- NOT done (needs user OK - touches user config): an actual global install
+  on this machine (`~/.config/opencode/plugins/cae` + npm install).

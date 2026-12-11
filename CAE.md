@@ -17,11 +17,11 @@ model:
 
 task:
   current: null
-  last_completed: T-041
+  last_completed: T-042
   next: null
 
 blockers: []
-last_updated: 2026-12-11T19:33:00Z
+last_updated: 2026-12-11T20:23:00Z
 ```
 
 ## Notes
@@ -194,7 +194,20 @@ last_updated: 2026-12-11T19:33:00Z
   same as T-039). Two bugs caught during development: array-vs-hashtable
   splatting (switches cannot bind positionally) and an inverted
   skip-build condition in the sh version.
-- ALL TASKS.md ITEMS COMPLETE (T-001..T-041). The project is at a release
+- T-042 COMPLETE (user question: can the plugin install globally for
+  OpenCode?): YES - machine-verified against OpenCode 2.4.6 using sandboxed
+  config homes (XDG_CONFIG_HOME / USERPROFILE overrides; user config never
+  touched). Global config dir ``<root>/opencode/plugins/`` discovery works
+  (``loading plugin`` log evidence); project-local discovery is
+  start-directory-based; global+local copies both load (install one way
+  only); ``opencode plugin list`` queries the running service, so the
+  definitive check is the ``[cae] plugin ... loaded`` server-log line. The
+  plugin needs no change (projectDir is per-instance via
+  ctx.location.project.canonical). Docs updated (plugin README Install
+  section, installation.md, troubleshooting.md, integration notes). An
+  actual global install on this machine awaits user OK (touches
+  ~/.config/opencode).
+- ALL TASKS.md ITEMS COMPLETE (T-001..T-042). The project is at a release
   decision point: publication and licensing require explicit user
   authorization. Registry name checks done (crates.io: cae-core/cae-protocol/
   cae-cli available, "cae" taken; npm: cae-opencode + @sooke-software/

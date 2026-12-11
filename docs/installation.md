@@ -55,15 +55,23 @@ cd .opencode/plugins/cae
 npm install
 ```
 
-OpenCode discovers plugin package directories in every `.opencode/plugins/`
-directory (project and global `~/.config/opencode/plugins/`). A global install
-makes CAE available to every project; the controller is still per-project
-(each project has its own `.cae/`).
+OpenCode discovers plugin package directories in `.opencode/plugins/`
+directories — project-local (the directory OpenCode is started from) and
+global (the config directory's `plugins/` subdirectory:
+`~/.config/opencode/plugins/`, Windows `C:\Users\<user>\.config\opencode\
+plugins\`). A global install makes CAE available to every project —
+verified against OpenCode 2.4.6 on 2026-12-11; the controller is still
+per-project (each project has its own `.cae/`, and the plugin is idle where
+none exists). Install it one way only: a global and a project-local copy
+both load if both are present. Restart the OpenCode server after
+installing. Full details and caveats: `plugins/opencode/README.md`.
 
-Verify discovery:
+Verify via the OpenCode server log — the plugin logs
+`[cae] plugin v<version> loaded ...` when its setup runs
+(`~/.local/share/opencode/log/opencode.log`):
 
 ```sh
-opencode plugin list
+opencode plugin list    # plugins of the running service (package plugins)
 opencode plugin check
 ```
 

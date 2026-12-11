@@ -23,8 +23,13 @@ export default Plugin.define({
 ```
 
 - Discovery: OpenCode loads `.ts`/`.js` files and immediate plugin package directories from every
-  discovered `.opencode/plugins/` directory (project and global `~/.config/opencode/plugins/`).
-  A local plugin directory with `package.json` `name` + `exports` loads parts through them; without
+  discovered `.opencode/plugins/` directory. Global = the config directory's `plugins/` subdirectory
+  (config dir = `~/.config/opencode`, or `$XDG_CONFIG_HOME/opencode` where XDG is honored — the CLI
+  honors `XDG_CONFIG_HOME`, verified 2026-12-11). Project-local discovery scans the directory
+  OpenCode is started from (verified: a project passed only as a directory argument was not scanned
+  in `run --standalone` mode). A package directory present BOTH globally and project-local loads
+  twice (verified) — install one way only. A local plugin directory with `package.json` `name` +
+  `exports` loads parts through them; without
   them it uses root file names `server` (else `index`), `tui`, `rpc` with `.ts`/`.tsx`/`.js`.
 - Plugin config in `opencode.json(c)` `plugins` array; object form passes `options` read via `ctx.options`.
 - `ctx.location` = `{ directory, workspaceID?, project: { id, directory, canonical } }` — the location
@@ -161,7 +166,10 @@ client at runtime (doctor command).
      appears as a slash command and returns controller state.
   2. Desktop: open the project in Desktop (server loads project plugins); same checks. Per OpenCode
      docs, for Desktop use across arbitrary projects a global plugin install
-     (`~/.config/opencode/plugins/`) is recommended; CAE is currently project-scoped.
+     (`~/.config/opencode/plugins/`) is recommended. Global plugin DISCOVERY is machine-verified
+     (2026-12-11, sandboxed `XDG_CONFIG_HOME`, OpenCode 2.4.6: `loading plugin ... plugins/cae`);
+     CAE itself was acceptance-tested project-scoped (T-034) — a global install needs no CAE-side
+     change (the plugin resolves each project's `.cae/controller.json` per instance).
 - `opencode-tps-meter` is a TUI plugin (`cli.json`); it is independent of CAE's server plugin and the
   two coexist by design.
 - Known headless-flow finding from T-034 (applies to all client modes): OpenCode 2.4.6 does not emit
