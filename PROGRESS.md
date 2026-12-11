@@ -1309,3 +1309,24 @@ This session — controller, gateway and the simulated-client integration suite:
   global discovery now machine-verified, CAE acceptance was project-scoped).
 - NOT done (needs user OK - touches user config): an actual global install
   on this machine (`~/.config/opencode/plugins/cae` + npm install).
+
+## Global plugin install performed (user-approved, 2026-12-11)
+
+- Follow-up to T-042 ("do it"): the CAE OpenCode plugin is now installed
+  GLOBALLY on this machine at `C:\Users\tedn\.config\opencode\plugins\cae`
+  (source bundle: src, tests, package.json, package-lock.json, tsconfig.json,
+  README.md - no node_modules copied; `npm install` run there, 221
+  packages, exit 0; plugin version 2026.12.11).
+- The user's existing global config was otherwise untouched: opencode.json /
+  opencode.jsonc / package.json / node_modules / dcp.jsonc / cli.json /
+  service.json all unmodified; only the new `plugins\` subdirectory was
+  added.
+- Verified on the REAL config (no env overrides, standalone private server -
+  the user's 28894 service untouched): `opencode run --standalone` in a
+  scratch project logged `loading plugin id="C:\Users\tedn\.config\
+  opencode\plugins\cae" entrypoint=.../src/index.ts` alongside the user's
+  DCP and tps-meter plugins; the run completed cleanly ("ok", zero
+  ERROR/WARN lines, user's real model used).
+- The background service (28894) will load the plugin on its next restart -
+  NOT restarted by this work (the active session may depend on it). The
+  plugin is idle in projects without `.cae/`.

@@ -207,6 +207,12 @@ last_updated: 2026-12-11T20:23:00Z
   section, installation.md, troubleshooting.md, integration notes). An
   actual global install on this machine awaits user OK (touches
   ~/.config/opencode).
+- Global plugin install PERFORMED (user-approved, 2026-12-11): the plugin
+  now lives at `C:\Users\tedn\.config\opencode\plugins\cae` (v2026.12.11,
+  npm install done). Discovery verified on the real config (loading-plugin
+  log line alongside DCP/tps-meter; clean run). The 28894 service picks it
+  up on its next restart (not restarted - active session may depend on it).
+  Only the new plugins\ subdirectory was added to the user's config dir.
 - ALL TASKS.md ITEMS COMPLETE (T-001..T-042). The project is at a release
   decision point: publication and licensing require explicit user
   authorization. Registry name checks done (crates.io: cae-core/cae-protocol/
