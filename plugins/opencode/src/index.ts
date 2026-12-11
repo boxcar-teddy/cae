@@ -20,14 +20,20 @@
  * the duplicate-continuation guard (no double prompt, no interrupting a busy
  * session).
  *
- * Still absent (later tasks): cancellation (T-029), model switching (T-030),
- * /cae-* commands (T-031).
+ * T-029 adds cancellation: `client.cancel` directives interrupt active
+ * execution via `ctx.session.interrupt`, with honest result reporting (if the
+ * interrupt cannot be confirmed, the discrepancy is reported as an unconfirmed
+ * operation rather than silently swallowed).
+ *
+ * Still absent (later tasks): model switching (T-030), /cae-* commands
+ * (T-031).
  */
 import { Plugin } from "@opencode/plugin"
 
 import { PLUGIN_CAPABILITIES } from "./capabilities.ts"
 import { ControllerClient } from "./controller-client.ts"
 import { ContinuationGuard, rejectionReason } from "./continuation.ts"
+import type { CancelResult } from "./protocol.ts"
 import {
   eventSessionId,
   mapEvent,
@@ -53,6 +59,10 @@ function extractList(result: unknown): unknown {
 function readOverride(options: Record<string, unknown>): string | null {
   const v = options["sessionId"]
   return typeof v === "string" && v !== "" ? v : null
+}
+
+function errMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
 }
 
 export default Plugin.define({
@@ -240,6 +250,59 @@ export default Plugin.define({
           const msg = err instanceof Error ? err.message : String(err)
           log(`continuation failed to submit: ${msg}`)
           return { accepted: false, detail: msg }
+        }
+      },
+      "client.cancel": async (params) => {
+        if (boundSessionId === undefined) {
+          return {
+            interrupted: false,
+            active_operations: [],
+            note: "no session bound; nothing to cancel",
+          }
+        }
+        log(`cancellation requested (reason: ${params.reason})`)
+        // OpenCode semantics (verified): interrupt stops the session's active
+        // execution; interrupted=false means nothing was running. `resume` is
+        // deliberately not set — a CAE halt must not resume afterwards.
+        // Limitation: the plugin context does not expose the session inbox,
+        // so a message submitted but not yet started cannot be cancelled
+        // explicitly; if the guard tracks active work while OpenCode reports
+        // nothing running, that discrepancy is reported as an unconfirmed
+        // operation instead of being silently swallowed.
+        try {
+          const res = await ctx.session.interrupt({ sessionID: boundSessionId })
+          const interrupted = res.interrupted === true
+          if (interrupted) {
+            // Safety net for the guard; the execution.interrupted and idle
+            // events that follow will re-sync it anyway.
+            guard.onEvent("execution_interrupted")
+          }
+          const result: CancelResult = { interrupted, active_operations: [] }
+          if (!interrupted && (guard.isBusy || guard.isInFlight)) {
+            result.active_operations = ["session work (interrupt reported nothing running)"]
+            result.note =
+              "OpenCode reported nothing was running, but the plugin was tracking " +
+              "active work; a submitted continuation may not have started yet"
+          } else if (!interrupted) {
+            result.note = "nothing was running"
+          }
+          log(
+            `cancellation result: interrupted=${interrupted}` +
+              (result.active_operations.length > 0
+                ? `, unconfirmed: ${result.active_operations.join(", ")}`
+                : "") +
+              (result.note !== undefined ? ` (${result.note})` : ""),
+          )
+          return result
+        } catch (err) {
+          const msg = errMessage(err)
+          log(`cancellation failed: ${msg}`)
+          return {
+            interrupted: false,
+            active_operations:
+              guard.isBusy || guard.isInFlight ? ["session execution (interrupt failed)"] : [],
+            note: `interrupt failed: ${msg}`,
+          }
         }
       },
     })

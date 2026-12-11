@@ -633,3 +633,59 @@ This session — controller, gateway and the simulated-client integration suite:
   Real-session acceptance remains T-034.
 - Next: T-029 (cancellation via `ctx.session.interrupt` with honest result
   reporting — interrupted true/false, unsupported operations reported).
+
+## 2026-12-11 — Plugin cancellation (T-029)
+
+- Confirmed the contract before implementing:
+  - Controller `cmd_halt` sends `client.cancel` ONLY when the client declared
+    the `cancellation` capability AND (`state.busy` || `continuation_in_flight`);
+    it then waits up to `cancel_timeout_ms` (10s) for `CancelResult
+    {interrupted, active_operations, note?}` and records it via `finalize_halt`
+    (interrupted Some(true)/Some(false)/None → "cancelled"/"nothing was
+    running"/"unconfirmed"; non-empty active_operations logged as a warning).
+  - OpenCode `ctx.session.interrupt({sessionID, resume?})` → `{interrupted}`;
+    verified notes: `interrupted=false` means nothing was running; it is the
+    native cancellation mechanism. `resume` deliberately NOT set (a CAE halt
+    must not resume afterwards).
+  - `SessionDomain` (the plugin Context's session API) is a `Pick` of the client
+    `SessionApi`: it INCLUDES `interrupt` but EXCLUDES `inbox`. There is no
+    typed path to `session.inbox.list/cancel` from a plugin, and `ctx.rpc` is
+    for registering custom RPC ports (not a client escape hatch).
+- Decision: cancellation uses `ctx.session.interrupt` only (the mechanism the
+  task names). The queued-prompt race (a continuation submitted but not yet
+  started sitting in the inbox) cannot be cancelled explicitly from a plugin,
+  so instead of a fragile untyped cast the discrepancy is reported honestly: if
+  the guard tracks active work while OpenCode reports nothing running, that is
+  surfaced as an unconfirmed `active_operations` entry + explanatory `note`
+  rather than silently claiming a clean halt.
+- Implemented in `plugins/opencode/src/index.ts`:
+  - `client.cancel` handler (in the same `setDirectiveHandlers` as continue):
+    unbound → `{interrupted:false, note:"no session bound"}`; else interrupt →
+    `interrupted = res.interrupted===true`; on a confirmed interrupt feed
+    `guard.onEvent("execution_interrupted")` (safety net; the execution.
+    interrupted + idle events re-sync the guard anyway). Honest summary:
+    clean interrupt → no note; nothing running + guard idle → note "nothing was
+    running"; nothing running + guard busy/pending → unconfirmed operation +
+    discrepancy note; interrupt throws → `{interrupted:false}`, error in note,
+    and if the guard was busy an unconfirmed "session execution (interrupt
+    failed)" operation. Added a local `errMessage` helper.
+  - `capabilities.ts` — `cancellation: true`.
+- Verification:
+  - `npm run typecheck` clean (strict) — tsc validated `ctx.session.interrupt`
+    against the real SessionDomain type (and confirmed `inbox` is absent).
+  - Runtime smoke (fake ctx with a controllable `session.interrupt` + stub TCP
+    controller sending `client.cancel`), 5/5 stable: (A) successful interrupt →
+    `{interrupted:true, active_operations:[]}`, `resume` never sent, and a
+    subsequent `client.continue` is accepted (proving the confirmed interrupt
+    cleared the guard); (B) nothing running → `{interrupted:false, note:"nothing
+    was running"}`; (C) discrepancy (guard busy, OpenCode says nothing running)
+    → unconfirmed operation + discrepancy note surfaced, not hidden; (D)
+    interrupt throws → `{interrupted:false}`, error in note, unconfirmed
+    operation. Also asserted the `cancellation` capability is now registered.
+  - Re-ran the T-028 smoke: still passes, no regression.
+- Honest scope: typecheck-vs-real-SDK + simulated-context verification, NOT
+  real-OpenCode verification. The inbox gap (cannot cancel a not-yet-started
+  queued continuation) is recorded in the plugin README; whether OpenCode's
+  interrupt also clears queued inbox items is a T-034 real-session question.
+- Next: T-030 (model selection via `ctx.session.switchModel` + confirmation;
+  availability check via `ctx.model.list`).

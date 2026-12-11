@@ -11,6 +11,18 @@ protocol: `specification/` (once written) and `crates/cae-protocol`.
 
 ## Status
 
+**Cancellation (T-029).** A `client.cancel` directive interrupts the bound
+session's active execution via `ctx.session.interrupt` (the native cancellation
+mechanism; `resume` is deliberately not set, so a CAE halt never resumes
+afterwards). Results are reported honestly: `interrupted` mirrors what OpenCode
+returns (`false` means nothing was running); anything that cannot be confirmed
+cancelled is listed in `active_operations` with an explanatory `note` rather
+than silently swallowed. One known gap: the plugin context does not expose the
+session inbox, so a continuation message that was submitted but not yet started
+cannot be cancelled explicitly — if the guard tracks active work while OpenCode
+reports nothing running, that discrepancy is surfaced as an unconfirmed
+operation (to revisit against a real OpenCode in T-034).
+
 **Continuation execution (T-028).** The plugin now executes continuations: a
 `client.continue` directive submits the controller's structured prompt (built
 by `cae-core::prompt::build_continuation_prompt`, which instructs the agent to
@@ -38,8 +50,8 @@ interrupted}`, `permission.{asked,replied}` (with a pending-approval count),
 High-frequency per-token events are deliberately not subscribed. It reports the
 session's current state right after registering.
 
-It advertises two capabilities: `approval_state` (permission events) and
-`continuation` (T-028). Cancellation (T-029), model switching (T-030), and
+It advertises three capabilities: `approval_state` (permission events),
+`continuation` (T-028), and `cancellation` (T-029). Model switching (T-030) and
 `/cae-*` in-client commands (T-031) are not implemented yet, so the controller
 keeps the client connected but dispatches nothing beyond what those capabilities
 gate. Real-session acceptance: T-034.
@@ -48,9 +60,11 @@ Known limitations (to confirm in T-034 against a real OpenCode): the session
 list/bus shapes are handled defensively (the generated client types vary),
 `session.list` pagination is not followed beyond the first page, the
 pending-approval count is tracked from events (a permission already pending when
-the plugin binds is not counted until it is asked/replied again), and the
+the plugin binds is not counted until it is asked/replied again), the
 continuation guard's busy/pending state is plugin-local (a controller restart
-does not reset it; the live event stream re-syncs it).
+does not reset it; the live event stream re-syncs it), and cancellation cannot
+explicitly clear a not-yet-started queued continuation message (the plugin
+context does not expose the session inbox).
 
 ## Requirements
 

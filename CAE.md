@@ -17,11 +17,11 @@ model:
 
 task:
   current: null
-  last_completed: T-028
-  next: T-029
+  last_completed: T-029
+  next: T-030
 
 blockers: []
-last_updated: 2026-12-11T04:42:02Z
+last_updated: 2026-12-11T08:39:39Z
 ```
 
 ## Notes
@@ -32,10 +32,10 @@ last_updated: 2026-12-11T04:42:02Z
   project is not dogfooding CAE yet — consistent with the decision to keep
   building the plugin before running it for real. Autonomous execution is
   not yet functional end-to-end: the plugin can now execute continuations
-  (T-028), but cancellation / model switching / in-client commands are still
-  pending (T-029..T-032), and real acceptance proof is T-034. Starting CAE
-  for real is `cae init` + `cae start` (a control command through the
-  controller), not an edit to this file.
+  (T-028) and cancellations (T-029), but model switching / in-client commands
+  are still pending (T-030..T-032), and real acceptance proof is T-034.
+  Starting CAE for real is `cae init` + `cae start` (a control command through
+  the controller), not an edit to this file.
 - Research phase completed; see PROGRESS.md and docs/opencode-integration-notes.md.
 - Controller runtime complete and verified against a simulated client (T-003..T-018, T-033).
 - CLI phase COMPLETE (T-019..T-024): init, start, stop, halt, status, models,
@@ -67,9 +67,18 @@ last_updated: 2026-12-11T04:42:02Z
   feed guard from the live event stream); `continuation` capability now true.
   Typecheck clean; verified by a fake-ctx + stub-controller smoke that sends
   real `client.continue` directives (accept / dup-in-flight / busy / retry /
-  busy-at-bind; 5/5 stable).
+  busy-at-bind; 5/5 stable). T-029 cancellation: a `client.cancel` handler that
+  interrupts the bound session via `ctx.session.interrupt` (resume never set)
+  with honest reporting — a confirmed interrupt clears the guard; a
+  busy-vs-OpenCode-idle discrepancy or an interrupt failure is surfaced as an
+  unconfirmed `active_operations` entry + note, not hidden; `cancellation`
+  capability now true. Typecheck clean; verified by a fake-ctx + stub-controller
+  smoke sending real `client.cancel` directives (success / nothing-running /
+  discrepancy / failure; 5/5 stable). Known gap: the plugin context does not
+  expose the session inbox, so a not-yet-started queued continuation cannot be
+  cancelled explicitly (T-034 question).
 - These are simulated-client / simulated-context tests, not real OpenCode
   verification; that is T-034. Session-list/bus runtime shapes are handled
   defensively and confirmed there.
-- Next: T-029..T-032 (cancellation, model selection, in-client commands, unit
-  tests with a stub controller), then the real acceptance PoC (T-034).
+- Next: T-030..T-032 (model selection, in-client commands, unit tests with a
+  stub controller), then the real acceptance PoC (T-034).
