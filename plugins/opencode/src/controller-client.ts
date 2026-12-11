@@ -188,6 +188,10 @@ export class ControllerClient {
     return this.sessionId
   }
 
+  get clientInstanceId(): string {
+    return this.instanceId
+  }
+
   /** Begin watching for the controller and connecting. Idempotent-ish. */
   start(): void {
     if (this.stopped || this.pollTimer) return

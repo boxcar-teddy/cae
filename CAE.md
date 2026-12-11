@@ -17,11 +17,11 @@ model:
 
 task:
   current: null
-  last_completed: T-044
+  last_completed: T-047
   next: null
 
 blockers: []
-last_updated: 2026-12-11T21:38:00Z
+last_updated: 2026-12-11T22:42:05Z
 ```
 
 ## Notes
@@ -241,7 +241,15 @@ last_updated: 2026-12-11T21:38:00Z
   Qwen4-35B-A3B variants, unverified, no live client, controller not
   running). Dogfooding CAE on this repo would need `cae init` + `cae start`
   (explicit user direction).
-- ALL TASKS.md ITEMS COMPLETE (T-001..T-044). The project is at a release
+- T-045 COMPLETE: installers persist the binary directory on the user PATH
+  by default and ask for a shell restart; see PROGRESS.md for verification.
+  Existing release archives have not been rebuilt.
+- T-046 COMPLETE: all public CAE operations have OpenCode slash commands;
+  start targets the invoking session, and results use forms. Real OpenCode
+  API verification passed; Desktop/TUI form rendering remains unverified.
+  The global plugin source was updated with user approval; the running
+  service lists the new commands. Existing release archives remain unchanged.
+- ALL TASKS.md ITEMS COMPLETE (T-001..T-046). The project is at a release
   decision point: publication and licensing require explicit user
   authorization. Registry name checks done (crates.io: cae-core/cae-protocol/
   cae-cli available, "cae" taken; npm: cae-opencode + @sooke-software/

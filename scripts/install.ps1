@@ -20,9 +20,8 @@
     controller stays per-project). After installing, restart any running
     OpenCode server so it loads the plugin.
 
-    This script only adds files to your machine; it never publishes anything
-    and never modifies existing OpenCode configuration files (it only adds
-    the plugin directory).
+    This script updates the user PATH; it never publishes anything or
+    modifies existing OpenCode configuration files.
 
 .PARAMETER InstallDir
     Binary install directory (default: $env:LOCALAPPDATA\cae\bin).
@@ -31,8 +30,8 @@
     Install only the cae binary.
 
 .PARAMETER AddToPath
-    Add the binary install directory to the user PATH (persists across
-    shells; off by default - otherwise instructions are printed instead).
+    Retained for compatibility. The install directory is always added to
+    the user PATH.
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File install.ps1
@@ -56,28 +55,23 @@ Write-Host "Installing CAE ($Version) from $PkgRoot"
 
 # --- binary -------------------------------------------------------------------
 if (-not $InstallDir) { $InstallDir = Join-Path $env:LOCALAPPDATA "cae\bin" }
+$InstallDir = [System.IO.Path]::GetFullPath($InstallDir)
 New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
 $BinDst = Join-Path $InstallDir "cae.exe"
 Copy-Item $BinSrc $BinDst -Force
 Write-Host "binary:  $BinDst"
 Write-Host "verified: $((& $BinDst --version).Trim())"
 
-# --- PATH guidance -------------------------------------------------------------
+# --- PATH ----------------------------------------------------------------------
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 $userParts = @($userPath -split ";" | Where-Object { $_ })
-if ($AddToPath) {
-    if ($userParts -notcontains $InstallDir) {
-        [Environment]::SetEnvironmentVariable("Path", (($userParts + $InstallDir) -join ";"), "User")
-        Write-Host "path:    added $InstallDir to the user PATH (applies to new shells)"
-    } else {
-        Write-Host "path:    $InstallDir already present in the user PATH"
-    }
-} elseif (($userParts -contains $InstallDir) -or (@($env:Path -split ";") -contains $InstallDir)) {
-    Write-Host "path:    $InstallDir is on PATH"
+if (@($userParts | Where-Object { $_.TrimEnd('\') -ieq $InstallDir.TrimEnd('\') }).Count -eq 0) {
+    [Environment]::SetEnvironmentVariable("Path", (($userParts + $InstallDir) -join ";"), "User")
+    Write-Host "path:    added $InstallDir to the user PATH"
 } else {
-    Write-Host "note:    $InstallDir is not on your PATH - add it (or re-run with -AddToPath)"
-    Write-Host "         or invoke the binary by full path."
+    Write-Host "path:    $InstallDir already present in the user PATH"
 }
+Write-Host "         Restart your shell to use the updated PATH."
 
 # --- OpenCode plugin (GLOBAL - one install, every project) -----------------------
 if (-not $SkipPlugin) {
@@ -119,8 +113,9 @@ if (-not $SkipPlugin) {
 # --- next steps ------------------------------------------------------------------
 Write-Host ""
 Write-Host "Done. Next steps:"
-Write-Host "  1. Restart any running OpenCode server so it loads the plugin."
-Write-Host "  2. In a CAE project: copy the package's templates\*.md to the project root,"
-Write-Host "     then run: cae init   (adapt .cae\models.toml - see docs\models.md)"
-Write-Host "  3. cae start   /   cae status   /   cae stop   /   cae halt"
+Write-Host "  1. Restart your shell, and restart any running OpenCode server to load the plugin."
+Write-Host "  2. Open the project in OpenCode. Copy templates as needed without overwriting"
+Write-Host "     existing files, use /cae-init, adapt .cae\models.toml, and add tasks."
+Write-Host "  3. /cae-start   /   /cae-status   /   /cae-stop   /   /cae-halt"
+Write-Host "     Results appear in a form to dismiss; the cae CLI also works."
 Write-Host "  The plugin is idle in projects without a .cae\ directory."

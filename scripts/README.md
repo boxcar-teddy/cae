@@ -82,8 +82,10 @@ downloaded package a one-command install:
 
 - copy the `cae` binary to an install directory (Windows default
   `%LOCALAPPDATA%\cae\bin`, Linux/macOS default `~/.local/bin`; override
-  with `-InstallDir` / `--install-dir`; optional `-AddToPath` /
-  `--add-to-path` adds it to PATH)
+  with `-InstallDir` / `--install-dir`) and add it to the user PATH.
+  Restart the shell afterwards (on Windows, the terminal app may also need
+  restarting). On Linux/macOS, bash, zsh, fish and sh startup files are
+  supported; other shells need manual PATH configuration.
 - install the OpenCode plugin **GLOBALLY** — into the OpenCode config
   directory's `plugins/` folder (`~/.config/opencode/plugins/cae`,
   `$XDG_CONFIG_HOME` honored) — so it is active for every project, and run
@@ -93,8 +95,17 @@ downloaded package a one-command install:
 Global-only is deliberate: one install, every project; the controller
 stays per-project and the plugin is idle where no `.cae/` exists. An
 existing global plugin directory is replaced (re-run the installer to
-update). The installers only add files — they never modify existing
+update). The installers update PATH configuration but never modify existing
 OpenCode configuration and never publish anything.
+
+Installer PATH checks, from a source checkout (tests are not shipped in the
+package). The Windows check uses a built release binary and intercepts
+user-PATH access rather than changing the real environment:
+
+```text
+pwsh scripts/tests/install-path.ps1
+bash scripts/tests/install-path.sh
+```
 
 ## Project versioning
 

@@ -1,29 +1,33 @@
 /**
  * T-032: in-client command tests — registerCaeCommands against the stub
  * controller (operator mode): registration, routing, formatting, and honest
- * failure reporting. Output must go through synthetic only (never model
+ * failure reporting. Output must go through forms only (never model
  * prompts).
  */
 import test from "node:test"
 import assert from "node:assert"
 import fs from "node:fs"
 
-import { registerCaeCommands, type CommandDefinitionLike } from "../src/commands.ts"
+import { registerCaeCommands, type CommandDefinitionLike, type ResultFormInput } from "../src/commands.ts"
 import { StubController } from "./stub-controller.ts"
 import { tempProject, writeControllerFile } from "./helpers.ts"
 
 interface Recorder {
   added: CommandDefinitionLike[]
-  synthetics: Array<{ sessionID: string; text: string }>
+  forms: Array<{ sessionID: string; text: string }>
   logs: string[]
+  cliCalls: string[][]
+  startSessions: string[]
   disposeCount: number
 }
 
 function makeDeps(opts: {
   target?: { port: number; token: string } | null
-  failSynthetic?: boolean
+  failForm?: boolean
 }): { deps: Parameters<typeof registerCaeCommands>[0]; rec: Recorder } {
-  const rec: Recorder = { added: [], synthetics: [], logs: [], disposeCount: 0 }
+  const rec: Recorder = {
+    added: [], forms: [], logs: [], cliCalls: [], startSessions: [], disposeCount: 0,
+  }
   const deps = {
     command: {
       transform: async (
@@ -38,13 +42,22 @@ function makeDeps(opts: {
       },
     },
     session: {
-      synthetic: async (input: { sessionID: string; text: string }) => {
-        if (opts.failSynthetic === true) throw new Error("simulated synthetic failure")
-        rec.synthetics.push({ sessionID: input.sessionID, text: input.text })
-        return {}
+      form: {
+        create: async (input: ResultFormInput) => {
+          if (opts.failForm === true) throw new Error("simulated form failure")
+          rec.forms.push({ sessionID: input.sessionID, text: input.fields[0].description })
+          return {}
+        },
       },
     },
     getTarget: () => opts.target ?? null,
+    runCli: async (args: string[]) => {
+      rec.cliCalls.push(args)
+      return "CLI output"
+    },
+    prepareStart: async (sessionID: string) => {
+      rec.startSessions.push(sessionID)
+    },
     log: (msg: string) => {
       rec.logs.push(msg)
     },
@@ -52,24 +65,59 @@ function makeDeps(opts: {
   return { deps, rec }
 }
 
-async function runCmd(rec: Recorder, name: string, sessionID = "sess-run"): Promise<void> {
+async function runCmd(rec: Recorder, name: string, sessionID = "sess-run", text = ""): Promise<void> {
   const def = rec.added.find((d) => d.name === name)
   assert.ok(def !== undefined, `command /${name} registered`)
-  await def.execute({ sessionID, prompt: { text: "" }, delivery: "steer" })
+  await def.execute({ sessionID, prompt: { text }, delivery: "steer" })
 }
 
-test("registers cae-status, cae-stop and cae-halt with descriptions", async () => {
+test("registers the public CAE commands with descriptions", async () => {
   const { deps, rec } = makeDeps({ target: null })
   const reg = await registerCaeCommands(deps)
   assert.deepEqual(
     rec.added.map((d) => d.name).sort(),
-    ["cae-halt", "cae-status", "cae-stop"],
+    ["cae-cancel-switch", "cae-clients", "cae-doctor", "cae-halt", "cae-init",
+      "cae-logs", "cae-models", "cae-start", "cae-status", "cae-stop", "cae-switch"],
   )
   for (const def of rec.added) {
     assert.ok(typeof def.description === "string" && def.description.length > 0)
   }
   await reg.dispose()
   assert.equal(rec.disposeCount, 1, "dispose removes the registration")
+})
+
+test("init, start and informational commands call the CLI in the invoking session", async () => {
+  const { deps, rec } = makeDeps({})
+  await registerCaeCommands(deps)
+  for (const name of ["init", "start", "models", "cancel-switch", "clients", "doctor"]) {
+    await runCmd(rec, `cae-${name}`, "session-B")
+  }
+  assert.deepEqual(rec.cliCalls, [
+    ["init"], ["start"], ["models"], ["cancel-switch"], ["clients"], ["doctor"],
+  ])
+  assert.deepEqual(rec.startSessions, ["session-B"])
+  assert.ok(rec.forms.every((form) => form.sessionID === "session-B"))
+})
+
+test("switch and logs validate arguments and pass them without a shell", async () => {
+  const { deps, rec } = makeDeps({})
+  await registerCaeCommands(deps)
+  await runCmd(rec, "cae-switch", "s", "model-a")
+  await runCmd(rec, "cae-logs", "s", "--limit 5 --after-seq 3")
+  await runCmd(rec, "cae-switch", "s", "model-a; echo bad")
+  await runCmd(rec, "cae-logs", "s", "--limit nope")
+  assert.deepEqual(rec.cliCalls, [["switch", "model-a"], ["logs", "--limit", "5", "--after-seq", "3"]])
+  assert.match(rec.forms[2]!.text, /Usage/)
+  assert.match(rec.forms[3]!.text, /Usage/)
+})
+
+test("a failed session binding does not start CAE", async () => {
+  const { deps, rec } = makeDeps({})
+  deps.prepareStart = async () => { throw new Error("session unavailable") }
+  await registerCaeCommands(deps)
+  await runCmd(rec, "cae-start")
+  assert.deepEqual(rec.cliCalls, [])
+  assert.match(rec.forms[0]!.text, /session unavailable/)
 })
 
 test("/cae-status routes to ctl.status and formats the result", async () => {
@@ -81,9 +129,9 @@ test("/cae-status routes to ctl.status and formats the result", async () => {
   try {
     await registerCaeCommands(deps)
     await runCmd(rec, "cae-status", "sess-A")
-    assert.equal(rec.synthetics.length, 1)
-    assert.equal(rec.synthetics[0]!.sessionID, "sess-A", "output to the invoking session")
-    const text = rec.synthetics[0]!.text
+    assert.equal(rec.forms.length, 1)
+    assert.equal(rec.forms[0]!.sessionID, "sess-A", "output to the invoking session")
+    const text = rec.forms[0]!.text
     assert.match(text, /CAE status/)
     assert.match(text, /State: RUNNING — working T-007/)
     assert.match(text, /Tasks: 3\/10 complete/)
@@ -107,9 +155,9 @@ test("/cae-stop reports the controller ack", async () => {
   try {
     await registerCaeCommands(deps)
     await runCmd(rec, "cae-stop")
-    assert.equal(rec.synthetics.length, 1)
+    assert.equal(rec.forms.length, 1)
     assert.match(
-      rec.synthetics[0]!.text,
+      rec.forms[0]!.text,
       /CAE STOP acknowledged — state: STOPPING; stopping after current turn completes/,
     )
     assert.equal(stub.calls("ctl.stop").length, 1)
@@ -128,7 +176,7 @@ test("/cae-halt formats the halt result (interrupted variants)", async () => {
   try {
     await registerCaeCommands(deps)
     await runCmd(rec, "cae-halt")
-    assert.match(rec.synthetics[0]!.text, /CAE HALT — state: HALTED; interrupted: yes; halted/)
+    assert.match(rec.forms[0]!.text, /CAE HALT — state: HALTED; interrupted: yes; halted/)
 
     // interrupted: null -> "n/a"; unconfirmed operations listed.
     stub.responders.set("ctl.halt", () => ({
@@ -139,9 +187,9 @@ test("/cae-halt formats the halt result (interrupted variants)", async () => {
         detail: "halted with discrepancies",
       },
     }))
-    rec.synthetics.length = 0
+    rec.forms.length = 0
     await runCmd(rec, "cae-halt")
-    const text = rec.synthetics[0]!.text
+    const text = rec.forms[0]!.text
     assert.match(text, /interrupted: n\/a/)
     assert.match(text, /unconfirmed operations: session execution \(interrupt failed\)/)
     assert.match(text, /halted with discrepancies/)
@@ -151,13 +199,13 @@ test("/cae-halt formats the halt result (interrupted variants)", async () => {
   }
 })
 
-test("no controller running -> honest message, no connection attempt", async () => {
+test("no controller running -> status uses the CLI's persisted-state behavior", async () => {
   const { deps, rec } = makeDeps({ target: null })
   await registerCaeCommands(deps)
   await runCmd(rec, "cae-status")
-  assert.equal(rec.synthetics.length, 1)
-  assert.match(rec.synthetics[0]!.text, /no controller is running for this project/)
-  assert.match(rec.synthetics[0]!.text, /cae start/)
+  assert.equal(rec.forms.length, 1)
+  assert.deepEqual(rec.cliCalls, [["status"]])
+  assert.match(rec.forms[0]!.text, /CLI output/)
 })
 
 test("controller RPC errors are surfaced, not swallowed", async () => {
@@ -173,7 +221,7 @@ test("controller RPC errors are surfaced, not swallowed", async () => {
     await registerCaeCommands(deps)
     await runCmd(rec, "cae-status")
     assert.match(
-      rec.synthetics[0]!.text,
+      rec.forms[0]!.text,
       /CAE status failed: ctl\.status failed: STATE_CONFLICT simulated/,
     )
     assert.ok(rec.logs.some((l) => l.includes("ctl.status failed")), "failure logged")
@@ -192,7 +240,7 @@ test("auth failure is surfaced honestly", async () => {
   try {
     await registerCaeCommands(deps)
     await runCmd(rec, "cae-halt")
-    assert.match(rec.synthetics[0]!.text, /CAE halt failed: ctl\.auth failed: invalid token/)
+    assert.match(rec.forms[0]!.text, /CAE halt failed: ctl\.auth failed: invalid token/)
     assert.equal(stub.calls("ctl.halt").length, 0, "method never sent after auth failure")
   } finally {
     await stub.close()
@@ -200,23 +248,23 @@ test("auth failure is surfaced honestly", async () => {
   }
 })
 
-test("a failing synthetic post is logged, never thrown to the caller", async () => {
+test("a failing form post is logged, never thrown to the caller", async () => {
   const stub = new StubController()
   await stub.listen()
   const projectDir = tempProject("cae-cmd-")
   writeControllerFile(projectDir, stub.port, stub.token)
   const { deps, rec } = makeDeps({
     target: { port: stub.port, token: stub.token },
-    failSynthetic: true,
+    failForm: true,
   })
   try {
     await registerCaeCommands(deps)
-    await runCmd(rec, "cae-status") // must resolve despite the synthetic failure
+    await runCmd(rec, "cae-status")
     assert.ok(
       rec.logs.some((l) => l.includes("could not post command output")),
-      "synthetic failure logged",
+      "form failure logged",
     )
-    assert.equal(rec.synthetics.length, 0)
+    assert.equal(rec.forms.length, 0)
   } finally {
     await stub.close()
     fs.rmSync(projectDir, { recursive: true, force: true })
@@ -257,9 +305,9 @@ test("a malformed (non-object) status result still produces readable output", as
   try {
     await registerCaeCommands(deps)
     await runCmd(rec, "cae-status")
-    assert.match(rec.synthetics[0]!.text, /CAE status/)
-    assert.match(rec.synthetics[0]!.text, /State: \?/, "missing state shown as ?")
-    assert.match(rec.synthetics[0]!.text, /Client: none connected/)
+    assert.match(rec.forms[0]!.text, /CAE status/)
+    assert.match(rec.forms[0]!.text, /State: \?/, "missing state shown as ?")
+    assert.match(rec.forms[0]!.text, /Client: none connected/)
   } finally {
     await stub.close()
     fs.rmSync(projectDir, { recursive: true, force: true })

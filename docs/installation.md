@@ -13,7 +13,8 @@ building and installing both. For using them together with OpenCode, see
 | OpenCode plugin | Node.js >= 20 (for `npm install`); OpenCode >= 2.x (V2 plugin API) |
 | Plugin tests (optional) | Node.js >= 23.6 (native TypeScript execution) |
 
-CAE is pre-release: no packages are published yet; you build from source.
+CAE is pre-release: no packages are published yet. Build from source or use
+a locally prepared release package.
 
 ## Build the controller
 
@@ -34,10 +35,9 @@ suite is `cargo test --workspace`.
 
 ## Initialize a project
 
-```sh
-cd /path/to/your/project
-cae init
-```
+In OpenCode, run `/cae-init` in the project session after installing the
+plugin and CLI. Alternatively, run `cae init` in a terminal in the project
+directory.
 
 This creates the `.cae/` runtime layout (config, state, model registry, event
 log), seeds an **example** model registry, and never overwrites existing
@@ -58,10 +58,13 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 ./install.sh
 ```
 
-Both installers are global-only by design (one install, every project);
-options: `-InstallDir`/`--install-dir` (binary location),
-`-SkipPlugin`/`--skip-plugin`, `-AddToPath`/`--add-to-path`. Restart any
-running OpenCode server afterwards so it loads the plugin.
+Both installers are global-only by design (one install, every project).
+They add the binary directory to your user PATH automatically. Restart your
+shell afterwards; on Windows, you may also need to restart the terminal app
+to pick up the updated environment. Options: `-InstallDir`/`--install-dir`
+(binary location), `-SkipPlugin`/`--skip-plugin`. On Linux/macOS, the installer
+updates startup files for bash, zsh, fish or sh; other shells require manual
+PATH configuration. Restart any running OpenCode server to load the plugin.
 
 **Manually / from a source checkout:** copy the plugin into the OpenCode
 config directory's `plugins/` subdirectory and install its dependencies:
@@ -100,9 +103,7 @@ development): `plugins/opencode/README.md`.
 
 ## Verify the installation
 
-```sh
-cae doctor
-```
+Run `/cae-doctor` in OpenCode or `cae doctor` in a terminal.
 
 `cae doctor` checks the config, files, runtime state, client connection,
 protocol, capabilities, the model registry against the live client, and state
@@ -111,15 +112,17 @@ consistency. Exit codes: 0 ok, 1 warnings, 2 failures. See
 
 ## First run
 
-```sh
-cae start     # the explicit authorization to run; spawns the controller
-cae status    # inspect
-```
+Add unchecked tasks to `TASKS.md` (copy the supplied templates as needed,
+without overwriting existing files). In the OpenCode session you want CAE to
+control, run `/cae-start` to authorize execution and `/cae-status` to inspect.
+Use `/cae-stop` for a graceful stop or `/cae-halt` to interrupt immediately.
+Results appear in a form to dismiss. The equivalent terminal commands are
+`cae start`, `cae status`, `cae stop` and `cae halt`.
 
 With the OpenCode plugin installed and an OpenCode server running the
 project, the controller dispatches continuations as the agent goes idle.
-`cae stop` stops gracefully at the task boundary; `cae halt` cancels
-immediately.
+See the [OpenCode guide](opencode-integration.md) for all slash commands and
+session-binding details.
 
 ## Uninstall
 

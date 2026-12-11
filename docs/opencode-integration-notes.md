@@ -182,8 +182,9 @@ client at runtime (doctor command).
 1. Transport: newline-delimited JSON-RPC 2.0 over TCP 127.0.0.1; port + token in `.cae/controller.json`;
    controller binds localhost only. Replaceable transport behind a trait.
 2. Plugin is a thin client: forwards events, executes controller directives (continue/cancel/
-   switchModel), registers commands `/cae-stop` `/cae-halt` `/cae-status` that call the controller
-   directly (not through the model).
+   switchModel), and registers user-invoked `/cae-*` commands without routing them through the
+   model. Status, stop and halt use direct authenticated controller calls when available; other
+   operations use the CLI. See [opencode-integration.md](opencode-integration.md).
 3. Core owns authoritative state (`.cae/state.json`); TASKS.md checkbox parsing gives task
    boundaries and progress signal; CAE.md stays AI-maintained human-readable state.
 4. CAE plugin targets V2 (`@opencode/plugin`); runtime code avoids hard SDK imports where practical

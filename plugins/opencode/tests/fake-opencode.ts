@@ -2,10 +2,12 @@
  * Fake OpenCode plugin context for setup-level tests (not a test file).
  *
  * Provides just enough of the plugin `ctx` surface for `setup()` to run:
- * session list/get/prompt/interrupt/switchModel/synthetic, model.list, the
+ * session list/get/prompt/interrupt/switchModel/form, model.list, the
  * event subscription (a controllable channel), and command registration
  * (captured definitions). Everything the tests assert on is recorded here.
  */
+
+import type { ResultFormInput } from "../src/commands.ts"
 
 export interface Ev {
   type: string
@@ -55,12 +57,12 @@ export interface FakeCtxOptions {
   sessions?: Array<{ id: string; time?: { updated?: number; busy?: number } }>
   /** Failures to inject. */
   failPrompt?: boolean
-  failSynthetic?: boolean
+  failForm?: boolean
 }
 
 export function makeFakeCtx(opts: FakeCtxOptions) {
   const added: CmdDef[] = []
-  const synthetics: Array<{ sessionID: string; text: string }> = []
+  const forms: Array<{ sessionID: string; text: string }> = []
   const promptCalls: Array<{ sessionID: string; text: string }> = []
   const interruptCalls: Array<{ sessionID: string }> = []
   const sessions = opts.sessions ?? [{ id: "sess-X", time: { updated: 100 } }]
@@ -85,10 +87,12 @@ export function makeFakeCtx(opts: FakeCtxOptions) {
         return { interrupted: false }
       },
       switchModel: async (_input: unknown) => {},
-      synthetic: async (input: { sessionID: string; text: string }) => {
-        if (opts.failSynthetic === true) throw new Error("simulated synthetic failure")
-        synthetics.push({ sessionID: input.sessionID, text: input.text })
-        return { id: "synth-1" }
+      form: {
+        create: async (input: ResultFormInput) => {
+          if (opts.failForm === true) throw new Error("simulated form failure")
+          forms.push({ sessionID: input.sessionID, text: input.fields[0].description })
+          return { id: "form-1" }
+        },
       },
     },
     model: {
@@ -109,5 +113,5 @@ export function makeFakeCtx(opts: FakeCtxOptions) {
       },
     },
   }
-  return { ctx, added, synthetics, promptCalls, interruptCalls }
+  return { ctx, added, forms, promptCalls, interruptCalls }
 }

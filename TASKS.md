@@ -65,3 +65,6 @@ without verification. Subtasks are indented.
 - [x] T-042 Global plugin install investigated and verified (OpenCode config-dir plugins/ discovery); docs updated with verified facts + caveats - no CAE code change
 - [x] T-043 Release package installers (install.ps1 / install.sh): one-command install of the cae binary + OpenCode plugin, GLOBAL by design; release rebuilt with installers; install.ps1 verified by a real run, install.sh logic-verified under git bash (isolated home)
 - [x] T-044 Distribution link integrity: package ships images/ + scripts/README.md; source-only doc links made absolute; all 27 relative links in the package verified to resolve
+- [x] T-045 Add installer binary directories to PATH by default and instruct users to restart their shell
+- [x] T-046 Expose public CAE commands in OpenCode and start in the invoking session
+- [x] T-047 Align release documentation and command specifications with OpenCode slash commands

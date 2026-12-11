@@ -22,14 +22,16 @@ verified OpenCode API facts: [opencode-integration-notes.md](opencode-integratio
 
 ## Setup
 
-1. **Initialize the project** (`cae init`) and adapt `.cae/models.toml` to
-   your models ([models.md](models.md)).
-2. **Install the plugin** into `<project>/.opencode/plugins/cae` and run
-   `npm install` there (see installation.md).
+1. **Install the plugin** globally (see installation.md).
+2. **Initialize the project** (`/cae-init` in OpenCode or `cae init` in a
+   terminal), adapt `.cae/models.toml` to your models ([models.md](models.md)),
+   and add unchecked work to `TASKS.md`. Copy the supplied templates as
+   needed without overwriting existing files.
 3. **Make sure the OpenCode server runs the project** — the background
    service, `opencode serve`, or the TUI. The plugin loads with the server.
    Check the server log for `[cae] plugin ... loaded`.
-4. **Start CAE**: `cae start`. The plugin registers with the controller
+4. **Start CAE**: `/cae-start` in the session you want CAE to control, or
+   `cae start` in a terminal. The plugin registers with the controller
    (it connects when it sees `.cae/controller.json`) and the first
    continuation is dispatched as soon as the bound session is idle.
 
@@ -47,7 +49,7 @@ verified OpenCode API facts: [opencode-integration-notes.md](opencode-integratio
 - **Stop immediately**: `cae halt` (or `/cae-halt`). CAE cancels the active
   execution natively and reports the outcome honestly — including when the
   cancellation could not be confirmed or operations remain.
-- **Resume**: `cae start` again — it is the explicit authorization required
+- **Resume**: `/cae-start` in the desired session (or `cae start`) again — it is the explicit authorization required
   after a stop or halt, and it resets the run counters.
 - **Completion**: when every task is `[x]`, the run settles `COMPLETED` and
   the controller exits. `BLOCKED` means CAE cannot safely continue (limit
@@ -57,8 +59,10 @@ verified OpenCode API facts: [opencode-integration-notes.md](opencode-integratio
 ## Sessions and binding
 
 The plugin binds exactly one OpenCode session per project: the active one,
-else the most recently updated; it binds lazily and stays bound. For
-multi-session setups, set the binding explicitly via the plugin's `sessionId`
+else the most recently updated; it binds lazily and stays bound. `/cae-start`
+selects the invoking session instead. If a controller is already bound to a
+different session, stop it and wait for it to exit before starting in the new
+session. For CLI starts, multi-session setups can use the plugin's `sessionId`
 option (see `plugins/opencode/README.md`). The bound session is logged
 (`[cae] bound CAE to session ...`).
 
@@ -73,6 +77,12 @@ queues a switch that commits at the next task boundary (the outgoing model
 gets a handover document, `.cae/handover.json`); `cae cancel-switch` removes
 a queued switch. CAE never silently substitutes a different model — a failed
 switch blocks the run. Details: [models.md](models.md).
+
+The corresponding OpenCode commands include `/cae-models`,
+`/cae-switch <alias>`, `/cae-cancel-switch`, `/cae-clients`,
+`/cae-logs [--limit N] [--after-seq N]` and `/cae-doctor`. They require
+the CAE executable on the server machine. Results appear in a form to dismiss.
+Form rendering in Desktop and TUI needs manual verification.
 
 ## Coexistence
 

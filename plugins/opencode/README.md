@@ -12,15 +12,24 @@ protocol: `specification/protocol.md` and `specification/client-interface.md`
 
 ## Status
 
-**In-client commands (T-031).** `/cae-status`, `/cae-stop` and
-`/cae-halt` are user control commands that route **directly to the
-controller**, never through the model. The controller gates `ctl.*` commands
+**In-client commands.** `/cae-init`, `/cae-start`, `/cae-status`,
+`/cae-stop`, `/cae-halt`, `/cae-models`, `/cae-switch <alias>`,
+`/cae-cancel-switch`, `/cae-clients`, `/cae-logs [--limit N] [--after-seq N]`
+and `/cae-doctor` operate on the current project, without sending commands
+through the model. The `cae` executable must be installed on the server
+machine; the standard install location is also checked if it is not on the
+server's PATH. `/cae-start` uses the session where it was invoked. If another
+session has a controller, stop it and wait for it to exit before starting here.
+
+The status, stop and halt commands normally route **directly to the
+controller**. The controller gates `ctl.*` commands
 behind operator authentication (`ctl.auth` with the controller token), which
 the plugin holds from `.cae/controller.json`; each command opens a short-lived
 operator connection (`operator.ts`), authenticates, issues the single request,
-and closes. Results are posted as control-only synthetic session messages
-(`ctx.session.synthetic`) — messages that do not trigger model execution — so
-command output can never become model input. Commands read the controller
+and closes; when no controller file is available, they use the CLI's offline
+behavior. Other commands invoke the CLI without a shell. Results are displayed
+in a session form that must be dismissed; they are not synthetic messages
+queued for the model. Commands read the controller
 target fresh on every invocation, so a controller restart is picked up; with no
 controller running they say so honestly.
 
@@ -97,16 +106,16 @@ context does not expose the session inbox), and model-switch confirmation relies
 on `ctx.session.get` reflecting the new model within a ~2.4s window (and model
 availability matching assumes CAE registry `model_id`s equal OpenCode model
 `id`s) — model switching was not exercised by the acceptance run. The
-`/cae-*` command names follow the OpenCode docs' bare-name
-convention (invoked as `/cae-status` etc.); command registration and synthetic
-message visibility work per the T-031 smokes but were not exercised by the
-real-session acceptance run.
+`/cae-*` command names follow the OpenCode docs' bare-name convention.
+Form creation and dismissal, `/cae-init`, `/cae-start` and session binding
+were checked against an isolated OpenCode 2.4.6 server; form rendering in
+Desktop and TUI still needs manual verification.
 
 ## Requirements
 
 - OpenCode >= 2.x (V2 plugin API). V1-era plugins are not supported —
   documented limitation.
-- A project initialized with CAE (`cae init`): the plugin will read the
+- A project initialized with CAE (`/cae-init` or `cae init`): the plugin will read the
   controller address and token from the project's `.cae/controller.json`.
 - Node.js >= 20 (for installing the plugin's dependencies).
 

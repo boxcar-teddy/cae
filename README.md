@@ -49,15 +49,27 @@ travels as semver build metadata.
 
 ## Quick start
 
-```text
-cargo build --release        # build cae CLI
-cae init                     # initialize CAE in a project
-# install plugins/opencode into the project's .opencode/plugins/ (docs/installation.md)
-cae start                    # begin autonomous execution
-cae status                   # inspect
-cae stop                     # graceful shutdown at task boundary
-cae halt                     # immediate cancellation
-```
+Install the CAE CLI and the global OpenCode plugin using the release
+installer, or build and install them from source: [installation guide](docs/installation.md).
+The `cae` executable must be installed on the OpenCode server machine.
+Restart the shell and any running OpenCode server after installing.
+
+Open the project in OpenCode, then:
+
+1. Run `/cae-init` to initialize the project. Adapt `.cae/models.toml` to
+   your models and add unchecked work to `TASKS.md` (copy the supplied
+   templates as needed without overwriting existing files); see the
+   [OpenCode guide](docs/opencode-integration.md) for project setup.
+2. Run `/cae-start` in the session CAE should control. This explicitly
+   authorizes autonomous execution.
+3. Use `/cae-status` to inspect, `/cae-stop` to finish the current turn, or
+   `/cae-halt` to interrupt immediately. Results appear in a form to dismiss.
+
+Other OpenCode commands: `/cae-models`, `/cae-switch <alias>`,
+`/cae-cancel-switch`, `/cae-clients`, `/cae-logs [--limit N] [--after-seq N]`
+and `/cae-doctor`. The CLI equivalents (`cae init`, `cae start`, etc.) also
+work from the project directory. Desktop/TUI form rendering still needs
+manual verification.
 
 ## Documentation
 

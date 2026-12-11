@@ -32,12 +32,12 @@
  *
  * T-031 adds in-client commands: /cae-status, /cae-stop, /cae-halt route
  * directly to the controller over a short-lived operator connection (the
- * controller gates `ctl.*` behind `ctl.auth`), and surface their results as
- * control-only synthetic session messages — never through the model.
+ * controller gates `ctl.*` behind `ctl.auth`).
  */
 import { Plugin } from "@opencode/plugin"
 
 import { PLUGIN_CAPABILITIES } from "./capabilities.ts"
+import { runCae } from "./cli.ts"
 import { registerCaeCommands } from "./commands.ts"
 import { ControllerClient } from "./controller-client.ts"
 import { ContinuationGuard, rejectionReason } from "./continuation.ts"
@@ -53,6 +53,7 @@ import {
   SUBSCRIBE_TYPES,
   type OpenCodeEventLike,
 } from "./opencode-events.ts"
+import { ctlRequest } from "./operator.ts"
 import { pickCaeSession, toSummaries, type SessionSummary } from "./session-binder.ts"
 import { PLUGIN_VERSION } from "./version.ts"
 
@@ -173,6 +174,43 @@ export default Plugin.define({
       // continuation is never submitted into a session that is already working.
       guard.seedBusy(summary?.busy === true)
       await client.rebindSession(picked, boundSessionTitle)
+    }
+
+    async function prepareStart(sessionId: string): Promise<void> {
+      if (sessionId === boundSessionId) {
+        const target = client.controllerTarget()
+        if (target !== null) {
+          if (!client.connected) throw new Error("the CAE client has not connected to the controller yet")
+          const status = await ctlRequest(target, "ctl.status")
+          const active = (status as { client?: { instance_id?: string; session_id?: string } } | null)?.client
+          if (active?.instance_id !== client.clientInstanceId || active.session_id !== sessionId) {
+            throw new Error("the controller is bound to another client or session")
+          }
+        }
+        return
+      }
+      const listed = await ctx.session.list({ directory: projectDir })
+      const current = toSummaries(extractList(listed))
+      const summary = current.find((item) => item.id === sessionId)
+      if (summary === undefined) {
+        throw new Error("this session was not found in the project's session list")
+      }
+      if (client.controllerTarget() !== null || client.connected) {
+        throw new Error(
+          "CAE is already bound to another session while a controller exists; " +
+          "stop it and wait for it to exit before starting here",
+        )
+      }
+      if (guard.isBusy || guard.isInFlight) {
+        throw new Error("the currently bound session has work in progress; wait before switching sessions")
+      }
+      sessions = current
+      boundSessionId = sessionId
+      boundSessionTitle = summary.title
+      pendingApprovals = 0
+      guard.seedBusy(summary.busy)
+      await client.rebindSession(sessionId, summary.title)
+      log(`bound CAE start to session ${sessionId}`)
     }
 
     /**
@@ -428,6 +466,8 @@ export default Plugin.define({
         command: ctx.command,
         session: ctx.session,
         getTarget: () => client.controllerTarget(),
+        runCli: (args) => runCae(projectDir, args),
+        prepareStart,
         log,
       })
     } catch (err) {

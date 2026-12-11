@@ -1,21 +1,6 @@
 /**
- * In-client CAE commands (T-031): /cae-status, /cae-stop, /cae-halt.
- *
- * These are user control commands that route DIRECTLY to the controller —
- * never through the model. The controller restricts `ctl.*` commands to
- * connections with the Operator role, which `ctl.auth` grants with the
- * controller token; the plugin already holds that token (it reads
- * `.cae/controller.json` for its client connection), so each command opens a
- * short-lived operator connection (operator.ts), authenticates, issues the
- * single `ctl.*` request, and closes.
- *
- * Output is surfaced with `ctx.session.synthetic` — a control-only session
- * message that does NOT trigger model execution (verified against the
- * OpenCode plugin docs: synthetic messages never run prompt admission or the
- * model). Command output therefore never becomes model input.
- *
- * Command names are bare (OpenCode renders the leading `/`); invoked as
- * /cae-status, /cae-stop, /cae-halt.
+ * User control commands run without the model. Results use session forms,
+ * not synthetic messages, which would be admitted as input on a future turn.
  */
 import { ctlRequest, type CtlTarget } from "./operator.ts"
 import type { CtlAckResult, CtlHaltResult, CtlStatusResult } from "./protocol.ts"
@@ -35,17 +20,25 @@ export interface CommandRegistrarLike {
   ): Promise<{ dispose(): Promise<void> }>
 }
 
-export interface SyntheticSenderLike {
-  synthetic(input: { sessionID: string; text: string }): Promise<unknown>
+export interface ResultFormInput {
+  sessionID: string
+  title: string
+  fields: [{ key: string; type: "boolean"; title: string; description: string; default: boolean }]
+}
+
+export interface ResultFormSenderLike {
+  form: { create(input: ResultFormInput): Promise<unknown> }
 }
 
 export interface CaeCommandDeps {
   /** `ctx.command` — command registration domain. */
   command: CommandRegistrarLike
-  /** `ctx.session` — used only for `synthetic` (control-only output). */
-  session: SyntheticSenderLike
+  /** `ctx.session` — used to display a result form in the invoking session. */
+  session: ResultFormSenderLike
   /** Fresh controller target from `.cae/controller.json`, or null. */
   getTarget(): CtlTarget | null
+  runCli(args: string[]): Promise<string>
+  prepareStart(sessionID: string): Promise<void>
   log(msg: string): void
 }
 
@@ -120,19 +113,23 @@ function formatHalt(result: unknown): string {
 // --- registration -----------------------------------------------------------
 
 /**
- * Register /cae-status, /cae-stop and /cae-halt. Returns the registration
+ * Register the CAE slash commands. Returns the registration
  * (dispose removes the commands; OpenCode also disposes registrations when
  * the plugin unloads).
  */
 export async function registerCaeCommands(
   deps: CaeCommandDeps,
 ): Promise<{ dispose(): Promise<void> }> {
-  const { command, session, getTarget, log } = deps
+  const { command, session, getTarget, runCli, prepareStart, log } = deps
+  let starting = false
 
-  /** Post control-only output into the session the command ran in. */
   async function show(sessionID: string, text: string): Promise<void> {
     try {
-      await session.synthetic({ sessionID, text })
+      await session.form.create({
+        sessionID,
+        title: "CAE command result",
+        fields: [{ key: "ack", type: "boolean", title: "Dismiss", description: text, default: true }],
+      })
     } catch (err) {
       log(`could not post command output to session: ${errMessage(err)}`)
     }
@@ -146,10 +143,7 @@ export async function registerCaeCommands(
   ): Promise<void> {
     const target = getTarget()
     if (target === null) {
-      await show(
-        sessionID,
-        "CAE: no controller is running for this project. Start one with `cae start`.",
-      )
+      await runCliCommand(sessionID, [method.slice(4)])
       return
     }
     try {
@@ -162,7 +156,88 @@ export async function registerCaeCommands(
     }
   }
 
+  async function runCliCommand(sessionID: string, args: string[]): Promise<void> {
+    try {
+      await show(sessionID, await runCli(args))
+    } catch (err) {
+      const msg = errMessage(err)
+      log(`cae ${args[0]} failed: ${msg}`)
+      await show(sessionID, `CAE ${args[0]} failed: ${msg}`)
+    }
+  }
+
+  function argumentText(prompt: unknown): string {
+    if (prompt === null || typeof prompt !== "object") return ""
+    const text = (prompt as { text?: unknown }).text
+    return typeof text === "string" ? text.trim() : ""
+  }
+
   return command.transform((editor) => {
+    editor.add({
+      name: "cae-init",
+      description: "Initialize CAE for this project",
+      execute: async ({ sessionID }) => runCliCommand(sessionID, ["init"]),
+    })
+    editor.add({
+      name: "cae-start",
+      description: "Start CAE in this session",
+      execute: async ({ sessionID }) => {
+        if (starting) {
+          await show(sessionID, "CAE start is already in progress.")
+          return
+        }
+        starting = true
+        try {
+          await prepareStart(sessionID)
+          await runCliCommand(sessionID, ["start"])
+        } catch (err) {
+          const msg = errMessage(err)
+          log(`cae start failed: ${msg}`)
+          await show(sessionID, `CAE start failed: ${msg}`)
+        } finally {
+          starting = false
+        }
+      },
+    })
+    for (const [name, description] of [
+      ["models", "List CAE models"],
+      ["cancel-switch", "Cancel a pending CAE model switch"],
+      ["clients", "List CAE clients"],
+      ["doctor", "Diagnose CAE"],
+    ] as const) {
+      editor.add({
+        name: `cae-${name}`,
+        description,
+        execute: async ({ sessionID }) => runCliCommand(sessionID, [name]),
+      })
+    }
+    editor.add({
+      name: "cae-switch",
+      description: "Queue a model switch: /cae-switch <alias>",
+      execute: async ({ sessionID, prompt }) => {
+        const alias = argumentText(prompt)
+        if (alias === "" || /\s/.test(alias) || alias.startsWith("-")) {
+          await show(sessionID, "Usage: /cae-switch <alias>")
+          return
+        }
+        await runCliCommand(sessionID, ["switch", alias])
+      },
+    })
+    editor.add({
+      name: "cae-logs",
+      description: "Show CAE events: /cae-logs [--limit N] [--after-seq N]",
+      execute: async ({ sessionID, prompt }) => {
+        const text = argumentText(prompt)
+        const args = text === "" ? [] : text.split(/\s+/)
+        if (args.length % 2 !== 0 || args.some((arg, i) =>
+          i % 2 === 0 ? !["--limit", "--after-seq"].includes(arg) : !/^\d+$/.test(arg),
+        )) {
+          await show(sessionID, "Usage: /cae-logs [--limit N] [--after-seq N]")
+          return
+        }
+        await runCliCommand(sessionID, ["logs", ...args])
+      },
+    })
     editor.add({
       name: "cae-status",
       description: "Show CAE execution status (controller state, tasks, next task)",

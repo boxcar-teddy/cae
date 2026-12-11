@@ -30,13 +30,15 @@ interface Harness {
   cleanup: () => void
 }
 
-async function setupHarness(): Promise<Harness> {
+async function setupHarness(
+  sessions?: Array<{ id: string; time?: { updated?: number; busy?: number } }>,
+): Promise<Harness> {
   const stub = new StubController()
   await stub.listen()
   const projectDir = tempProject("cae-setup-")
   writeControllerFile(projectDir, stub.port, stub.token)
   const channel = makeEventChannel()
-  const fake = makeFakeCtx({ projectDir, channel })
+  const fake = makeFakeCtx({ projectDir, channel, sessions })
   const setup = await loadSetup()
   const teardown = await setup(fake.ctx)
   return {
@@ -71,8 +73,43 @@ test("setup registers with the declared capabilities and binds the session", asy
     // Commands registered through the setup wiring.
     assert.deepEqual(
       h.fake.added.map((d) => d.name).sort(),
-      ["cae-halt", "cae-status", "cae-stop"],
+      ["cae-cancel-switch", "cae-clients", "cae-doctor", "cae-halt", "cae-init",
+        "cae-logs", "cae-models", "cae-start", "cae-status", "cae-stop", "cae-switch"],
     )
+  } finally {
+    teardownAll(h)
+    await h.stub.close()
+  }
+})
+
+test("/cae-start refuses to move a live controller to another session", async () => {
+  const h = await setupHarness([
+    { id: "sess-X", time: { updated: 100 } },
+    { id: "sess-Y", time: { updated: 50 } },
+  ])
+  try {
+    await h.stub.waitForRegistered()
+    const def = h.fake.added.find((d) => d.name === "cae-start")
+    assert.ok(def !== undefined)
+    await def.execute({ sessionID: "sess-Y", prompt: { text: "" } })
+    assert.match(h.fake.forms[0]!.text, /already bound to another session/)
+    assert.equal(h.stub.calls("client.register").length, 1)
+    assert.equal(h.stub.calls("ctl.start").length, 0)
+  } finally {
+    teardownAll(h)
+    await h.stub.close()
+  }
+})
+
+test("/cae-start refuses when another client owns the live controller", async () => {
+  const h = await setupHarness()
+  try {
+    await h.stub.waitForRegistered()
+    const def = h.fake.added.find((d) => d.name === "cae-start")
+    assert.ok(def !== undefined)
+    await def.execute({ sessionID: "sess-X", prompt: { text: "" } })
+    assert.match(h.fake.forms[0]!.text, /bound to another client or session/)
+    assert.equal(h.stub.calls("ctl.start").length, 0)
   } finally {
     teardownAll(h)
     await h.stub.close()
@@ -164,16 +201,16 @@ test("events for other sessions never reach the controller", async () => {
   }
 })
 
-test("/cae-status works through the setup wiring (operator connection + synthetic)", async () => {
+test("/cae-status works through the setup wiring (operator connection + form)", async () => {
   const h = await setupHarness()
   try {
     await h.stub.waitForRegistered()
     const def = h.fake.added.find((d) => d.name === "cae-status")
     assert.ok(def !== undefined)
     await def.execute({ sessionID: "sess-X", prompt: { text: "" }, delivery: "steer" })
-    assert.equal(h.fake.synthetics.length, 1)
-    assert.match(h.fake.synthetics[0]!.text, /State: RUNNING/)
-    assert.match(h.fake.synthetics[0]!.text, /Tasks: 3\/10 complete/)
+    assert.equal(h.fake.forms.length, 1)
+    assert.match(h.fake.forms[0]!.text, /State: RUNNING/)
+    assert.match(h.fake.forms[0]!.text, /Tasks: 3\/10 complete/)
     assert.equal(h.stub.calls("ctl.auth").length, 1)
     assert.equal(h.stub.calls("ctl.status").length, 1)
     assert.equal(h.fake.promptCalls.length, 0, "control commands never prompt the model")

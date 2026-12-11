@@ -1405,3 +1405,58 @@ This session — controller, gateway and the simulated-client integration suite:
   opencode-plugin/README.md -> 27 relative links/images checked,
   0 broken; zip entries verified (images/cae-logo.png and
   scripts/README.md present; sha256 file matches).
+
+## T-045: Installer PATH setup - complete (user-reported)
+
+- Both installers now persist the binary directory on PATH by default and
+  instruct users to restart their shell. The legacy add-to-path switches
+  remain accepted. Windows uses the user PATH; the Unix installer updates
+  startup files for bash, zsh, fish or sh, and reports unsupported shells.
+- Updated installation guidance and generated release notes. Existing
+  release archives were not rebuilt and still contain the older installers.
+- Verification: `pwsh -NoProfile -File scripts\tests\install-path.ps1`
+  passed with user-PATH access intercepted, including repeat installs and a
+  trailing separator. Git Bash `scripts/tests/install-path.sh` passed with
+  isolated HOME, repeated installs, special-character paths, bash startup
+  files, zsh/fish file creation and unsupported-shell errors. Real
+  Linux/macOS, zsh and fish execution were not available here. Shell syntax
+  and PowerShell parsing passed; no actual user PATH or OpenCode config was
+  changed.
+
+## T-046: OpenCode slash command parity - complete (user-requested)
+
+- Added `/cae-init`, `/cae-start`, `/cae-models`, `/cae-switch`,
+  `/cae-cancel-switch`, `/cae-clients`, `/cae-logs` and `/cae-doctor`.
+  Existing status/stop/halt use the CLI when no controller is available.
+  CLI execution uses argument arrays, the project root and a standard-install
+  fallback if the server PATH lacks `cae`.
+- `/cae-start` selects the invoking session, refusing to rebind an active
+  controller owned by another session or client. A real OpenCode check exposed
+  that synthetic output can wake the model and become model input, contrary to
+  the old documentation. With the user's choice, results now use session
+  forms instead; the form must be dismissed.
+- Verification: `npm run typecheck` and `npm test` pass (79 tests). An isolated
+  OpenCode 2.4.6 server with a real CAE binary verified command registration,
+  `/cae-init`, `/cae-start` from a different session (the registered session
+  matched), form creation and dismissal, `/cae-logs --limit 1`, `/cae-doctor`,
+  and no model execution or inbox entries from the final form implementation.
+  The empty task list led to BLOCKED as expected. Desktop/TUI rendering was not
+  manually checked. The isolated controller/server were stopped and fixture
+  removed. With the user's approval, the four changed source files were copied
+  into the existing global plugin and hash-checked. The already-running
+  OpenCode service listed `/cae-init`, `/cae-start`, `/cae-logs` and
+  `/cae-doctor` for the user's project without a service restart. Existing
+  release archives were not rebuilt.
+
+## T-047: Release documentation alignment - complete (user-requested)
+
+- Updated the root quick start, installation and OpenCode guides, client
+  interface and command specifications to describe the slash commands,
+  invoking-session start, forms, CLI prerequisite and verification limits.
+  Corrected the older integration notes and updated both installers' next
+  steps and both generated release-note templates.
+- Verification: Windows and Git Bash isolated installer PATH tests passed;
+  edited PowerShell scripts parsed and Bash scripts passed `bash -n`.
+  Checked 26 relative links in the changed documentation (zero broken) and
+  `git diff --check` passed. No release was rebuilt or published; existing
+  archives remain stale. Desktop/TUI form rendering remains unverified.

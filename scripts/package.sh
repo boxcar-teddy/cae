@@ -128,11 +128,15 @@ Quick start (see README.md and docs/installation.md):
      It installs the cae binary AND the OpenCode plugin GLOBALLY (the
      OpenCode config directory's plugins folder - active for every
      project), then runs npm install for the plugin. Options:
-     --install-dir DIR, --skip-plugin, --add-to-path (see --help).
-  2. Restart any running OpenCode server so it loads the plugin.
-  3. In a CAE project: copy templates/*.md to the project root, run
-     cae init, adapt .cae/models.toml (docs/models.md).
-  4. cae start  /  cae status  /  cae stop  /  cae halt
+     --install-dir DIR, --skip-plugin (see --help).
+  2. Restart your shell for PATH and any running OpenCode server for the plugin.
+  3. Open the project in OpenCode. Copy templates/*.md as needed (do not
+     overwrite existing project files), run /cae-init, adapt .cae/models.toml,
+     and add unchecked work to TASKS.md (docs/opencode-integration.md).
+  4. In the desired session: /cae-start, /cae-status, /cae-stop, /cae-halt.
+     Other commands include /cae-models, /cae-switch <alias>,
+     /cae-cancel-switch, /cae-clients, /cae-logs, and /cae-doctor.
+     Results appear in a form to dismiss. The cae CLI is also available.
 EOF
 
 # --- archive + checksum ---------------------------------------------------------

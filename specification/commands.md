@@ -1,12 +1,14 @@
 # CAE Commands
 
-Two command surfaces exist:
+Three command surfaces exist:
 
 1. **Control commands** — short text commands (`CAE START`, `CAE HALT`, ...)
    that authorize and steer execution. Parsed by
    `cae-protocol/src/commands.rs`.
 2. **The CLI** (`cae`) — the operator interface, a thin client of the
    controller. Defined by `crates/cae-cli`.
+3. **OpenCode slash commands** (`/cae-*`) — in-session operator commands
+   provided by the OpenCode plugin; see §3.
 
 ## 1. Control commands
 
@@ -239,3 +241,35 @@ tick_ms = 100                  # decision-loop tick
 bind = "127.0.0.1"             # loopback only; non-loopback is rejected
 port = 0                       # 0 = ephemeral
 ```
+
+## 3. OpenCode slash commands
+
+These user-invoked commands operate on the project associated with the
+OpenCode server plugin. Their CLI equivalents have the semantics described
+above:
+
+| OpenCode command | CLI equivalent |
+|---|---|
+| `/cae-init` | `cae init` |
+| `/cae-start` | `cae start` |
+| `/cae-status` | `cae status` |
+| `/cae-stop` | `cae stop` |
+| `/cae-halt` | `cae halt` |
+| `/cae-models` | `cae models` |
+| `/cae-switch <alias>` | `cae switch <alias>` |
+| `/cae-cancel-switch` | `cae cancel-switch` |
+| `/cae-clients` | `cae clients` |
+| `/cae-logs [--limit N] [--after-seq N]` | `cae logs [--limit N] [--after-seq N]` |
+| `/cae-doctor` | `cae doctor` |
+
+`/cae-start` selects the invoking session before starting. It refuses to
+move a live controller from another session or client; stop that run and
+wait for the controller to exit first. Results are displayed in a dismissible
+session form, not submitted to the model. Desktop/TUI form rendering has not
+been manually verified.
+
+Status, stop and halt use authenticated controller RPC when the controller
+file is available and the CLI's offline behavior otherwise. The other
+commands invoke the `cae` executable without a shell, scoped to the current
+project; the executable must be installed on the server machine. See
+`client-interface.md` §9 and `docs/opencode-integration.md` for details.

@@ -194,7 +194,10 @@ The controller dispatches to the session id given at registration. Binding
 policy (the reference implementation's, recommended for hosts with multiple
 sessions):
 
-- **Explicit config wins**: a user-configured session id is never overridden.
+- **Explicit start session**: `/cae-start` selects its invoking session when
+  safe; it refuses to move a live controller owned by another session or client.
+- For automatic or CLI-start binding, an explicit configured session id is
+  preferred.
 - Otherwise prefer a **busy** session (one actively running work), else the
   **most recently updated** session.
 - **Lazy bind**: bind when a session appears or starts work; re-evaluate only
@@ -210,14 +213,15 @@ so the controller learns the new session id.
 With `in_client_commands`, offer user-facing commands (e.g. `/cae-status`)
 that route to the controller. Requirements:
 
-- Use a **one-shot Operator connection per invocation**: connect → `ctl.auth`
+- For direct controller operations use a **one-shot Operator connection**:
+  connect → `ctl.auth`
   (same token) → single `ctl.*` request → close. Client connections may not
-  issue `ctl.*` (role gating, `protocol.md` §4).
+  issue `ctl.*` (role gating, `protocol.md` §4). Commands needing CLI
+  lifecycle or offline behavior may invoke the CLI.
 - Commands are invoked by the **user** only — never parse AI-generated text
   or tool output as commands.
-- Present results as host-native output (the reference plugin uses the host's
-  synthetic-message channel, control-only, so results never feed back into
-  the model).
+- Present results as host-native output (the reference plugin uses a session
+  form; OpenCode synthetic messages may wake the model or become input).
 - Command registration failure must be **non-fatal**: the plugin still works
   without it (users fall back to the CLI).
 
@@ -272,9 +276,10 @@ that route to the controller. Requirements:
 | Cancellation | (in `index.ts` directive handlers) |
 | One-shot operator connection for `ctl.*` | `src/operator.ts` |
 | In-client commands | `src/commands.ts` |
+| Project-scoped CLI invocation | `src/cli.ts` |
 | Wire types (mirror of `cae-protocol`) | `src/protocol.ts` |
 
 Tests (`plugins/opencode/tests`, `node --test` + native TypeScript): a stub
 controller serving both the client protocol and `ctl.*` (including junk/drop
-simulation) plus a fake host; 74 tests covering continuation, events, session
+simulation) plus a fake host; tests covering continuation, events, session
 binding, operator RPC, commands and plugin setup.
