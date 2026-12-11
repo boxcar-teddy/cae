@@ -7,7 +7,8 @@ automatically when it goes idle, while the user keeps
 start/stop/halt/switch control.
 
 Design and verified API facts: the repository's `docs/opencode-integration-notes.md`;
-protocol: `specification/` (once written) and `crates/cae-protocol`.
+protocol: `specification/protocol.md` and `specification/client-interface.md`
+(the client contract), mirrored by `src/protocol.ts`.
 
 ## Status
 
@@ -46,7 +47,7 @@ than silently swallowed. One known gap: the plugin context does not expose the
 session inbox, so a continuation message that was submitted but not yet started
 cannot be cancelled explicitly — if the guard tracks active work while OpenCode
 reports nothing running, that discrepancy is surfaced as an unconfirmed
-operation (to revisit against a real OpenCode in T-034).
+operation (remains a known limitation — see `docs/known-limitations.md`).
 
 **Continuation execution (T-028).** The plugin now executes continuations: a
 `client.continue` directive submits the controller's structured prompt (built
@@ -82,8 +83,10 @@ is not implemented yet, so the controller keeps the client connected but
 dispatches nothing beyond what those capabilities gate. Real-session
 acceptance: T-034.
 
-Known limitations (to confirm in T-034 against a real OpenCode): the session
-list/bus shapes are handled defensively (the generated client types vary),
+Known limitations (T-034 acceptance is complete — see the repo PROGRESS.md;
+items marked *unverified against a real OpenCode* were not exercised by the
+acceptance run): the session list/bus shapes are handled defensively (the
+generated client types vary) — confirmed working in real sessions;
 `session.list` pagination is not followed beyond the first page, the
 pending-approval count is tracked from events (a permission already pending when
 the plugin binds is not counted until it is asked/replied again), the
@@ -93,9 +96,11 @@ explicitly clear a not-yet-started queued continuation message (the plugin
 context does not expose the session inbox), and model-switch confirmation relies
 on `ctx.session.get` reflecting the new model within a ~2.4s window (and model
 availability matching assumes CAE registry `model_id`s equal OpenCode model
-`id`s). The `/cae-*` command names follow the OpenCode docs' bare-name
+`id`s) — model switching was not exercised by the acceptance run. The
+`/cae-*` command names follow the OpenCode docs' bare-name
 convention (invoked as `/cae-status` etc.); command registration and synthetic
-message visibility are to be confirmed against a real OpenCode in T-034.
+message visibility work per the T-031 smokes but were not exercised by the
+real-session acceptance run.
 
 ## Requirements
 

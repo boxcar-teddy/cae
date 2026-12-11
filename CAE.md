@@ -17,11 +17,11 @@ model:
 
 task:
   current: null
-  last_completed: T-036
-  next: T-037
+  last_completed: T-037
+  next: T-038
 
 blockers: []
-last_updated: 2026-12-11T18:10:00Z
+last_updated: 2026-12-11T18:35:00Z
 ```
 
 ## Notes
@@ -139,8 +139,14 @@ last_updated: 2026-12-11T18:10:00Z
   behavior, switch no-controller refusal). client.getStatus/client.ping
   documented as reserved/responder-only (controller does not initiate them in
   protocol v1). README gains a Documentation section. No code changes.
-- Next: T-037 (user documentation: README polish, installation, OpenCode
-  integration guide, model registration, client plugin development guide,
-  troubleshooting, known limitations), T-038 (distributable templates,
-  verified via the acceptance project), T-039 (release packaging scripts,
-  prepared NOT published).
+- T-037 COMPLETE: user documentation set in `docs/` - installation.md,
+  opencode-integration.md, models.md, plugin-development.md,
+  troubleshooting.md, known-limitations.md; README Documentation section
+  links specs + guides; plugin README stale T-034 references fixed with
+  explicit marks for what the acceptance run did not exercise (model
+  switching, /cae-* commands). Fact-check caught one real pitfall: the model
+  registry loads once at controller startup and hints persist back, so
+  registry edits during a run can be overwritten - documented.
+- Next: T-038 (distributable templates AGENTS/CAE/TASKS/PROGRESS, verified
+  via the acceptance project - templates already seeded there), T-039
+  (release packaging scripts, prepared NOT published).

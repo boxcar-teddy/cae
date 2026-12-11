@@ -43,7 +43,7 @@ cae/
 ```text
 cargo build --release        # build cae CLI
 cae init                     # initialize CAE in a project
-# install plugins/opencode into the project's .opencode/plugins/ (see plugin README)
+# install plugins/opencode into the project's .opencode/plugins/ (docs/installation.md)
 cae start                    # begin autonomous execution
 cae status                   # inspect
 cae stop                     # graceful shutdown at task boundary
@@ -62,6 +62,15 @@ Specification (matches the implementation):
   transition table, invariants, counters and limits
 - [specification/client-interface.md](specification/client-interface.md) — what a client
   plugin must implement, with a conformance checklist
+
+User guides:
+
+- [docs/installation.md](docs/installation.md) — build and install the controller and plugin
+- [docs/opencode-integration.md](docs/opencode-integration.md) — using CAE with OpenCode
+- [docs/models.md](docs/models.md) — model registration and switching
+- [docs/troubleshooting.md](docs/troubleshooting.md) — diagnosing runs
+- [docs/known-limitations.md](docs/known-limitations.md) — the honest inventory
+- [docs/plugin-development.md](docs/plugin-development.md) — building a client plugin for a new host
 
 Also: [docs/opencode-integration-notes.md](docs/opencode-integration-notes.md) (verified
 OpenCode V2 API facts), `plugins/opencode/README.md` (plugin install and development).

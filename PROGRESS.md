@@ -1052,3 +1052,57 @@ This session — controller, gateway and the simulated-client integration suite:
   during this task (cae-protocol messages/rpc/commands, cae-core
   controller/engine/state/config/models/tasks/store, cae-cli cli/start/
   stop_halt/switch_cmd/logs/clients/init/status/models_cmd).
+
+## T-037: User documentation - complete
+
+- New user guides in `docs/`:
+  - `installation.md` - requirements, building the controller from source,
+    `cae init`, per-project/global plugin install, `cae doctor`
+    verification, first run, uninstall.
+  - `opencode-integration.md` - how it works (controller + server plugin +
+    TASKS.md task list), setup steps, working with a run (status/stop/halt/
+    resume/completion/blocked), session binding (+ the dedicated-session
+    advice from the T-034 register-time race), model switching, coexistence
+    (DCP/tps-meter verified; TUI/Desktop honest scope), permissions, and the
+    headless `session.idle` finding.
+  - `models.md` - `models.toml` entry reference, alias rules,
+    availability semantics (unverified/verified/unavailable), switching
+    flow (boundary commit, handover, confirmation, never-substitute),
+    adding models. Corrected during fact-checking: the registry is loaded
+    ONCE at controller startup and availability hints are persisted back, so
+    registry edits must happen while no controller runs (edits during a run
+    can be overwritten) - documented in models.md and troubleshooting.md.
+  - `plugin-development.md` - the contract (specification/ + cae-protocol),
+    the reference-implementation module split (host-independent vs
+    host-specific), design rules (controller owns prompts; turn-end events
+    first; degrade via capabilities; honest directive results), the
+    stub-controller test workflow, real-host verification requirement,
+    protocol versioning.
+  - `troubleshooting.md` - symptom/cause/fix entries: setup (plugin not
+    loading, start failures), non-dispatch checklist (state -> client ->
+    capabilities -> tasks -> approvals -> binding -> event log), stop/halt
+    semantics (graceful by design; unconfirmed cancellation), persistence
+    (corrupted state.json recovery, registry overwrite pitfall), model
+    switch refusals, connection problems, and a where-things-live table.
+  - `known-limitations.md` - the honest inventory: pre-release/no
+    packages/no license decision; non-cryptographic token (loopback is the
+    boundary); one controller + one active client per project; BLOCKED waits
+    for a human; 300s startup grace; OpenCode V2-only; task_reporting not
+    implemented; headless no-session.idle finding; TUI/Desktop not
+    machine-verified; plugin binding/approval-count/guard/cancellation/
+    model-confirm details with explicit *unverified against a real OpenCode*
+    marks for what the acceptance run did not exercise (model switching,
+    /cae-* commands); register-time race wrinkle; model batching behavior;
+    no_progress_count semantics; platform notes.
+- README.md: Documentation section now links the four specs + six user
+  guides; quick start points at installation.md.
+- plugins/opencode/README.md: stale "specification/ (once written)" fixed
+  (now links protocol.md + client-interface.md); the two "to be confirmed in
+  T-034" limitation framings updated to reflect T-034 completion, marking
+  explicitly which items the acceptance run did NOT exercise (model
+  switching, in-client commands).
+- Verification: every cross-reference link checked programmatically (no
+  broken links); factual claims traced to source (registry load-once
+  controller.rs:158 + save_registry write-backs; token generation
+  controller.rs:2401 non-cryptographic comment; CLI flags from cli.rs;
+  test counts from the suites).

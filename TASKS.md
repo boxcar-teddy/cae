@@ -57,6 +57,6 @@ without verification. Subtasks are indented.
 ## 6. Documentation and packaging
 
 - [x] T-036 Specification documents (protocol.md, commands.md, states.md, client-interface.md) matching implementation
-- [ ] T-037 User documentation: README, installation, OpenCode integration guide, model registration, client plugin development guide, troubleshooting, known limitations
+- [x] T-037 User documentation: README, installation, OpenCode integration guide, model registration, client plugin development guide, troubleshooting, known limitations
 - [ ] T-038 Distributable templates (AGENTS.md, CAE.md, TASKS.md, PROGRESS.md) verified by using them in the acceptance project
 - [ ] T-039 Release packaging scripts for Windows/Linux/macOS (cargo build --release, plugin bundle) — prepared, not published (publication requires explicit authorization)
