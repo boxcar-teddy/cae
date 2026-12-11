@@ -17,23 +17,25 @@ model:
 
 task:
   current: null
-  last_completed: T-027
-  next: T-028
+  last_completed: T-028
+  next: T-029
 
 blockers: []
-last_updated: 2026-12-11T03:58:48Z
+last_updated: 2026-12-11T04:42:02Z
 ```
 
 ## Notes
 
-- The `state: ACTIVE` above is a human-readable development-session flag,
+- The `state: INACTIVE` above is a human-readable development-session flag,
   NOT controller state. The CAE controller has never been run on this
-  project (no `.cae/`, no state.json, no controller process). Autonomous
-  execution is not yet functional: the OpenCode plugin the controller
-  dispatches to does not implement continuation / cancellation / model
-  switching yet (T-028..T-032 in progress); real acceptance proof is T-034.
-  Starting CAE for real is `cae init` + `cae start` (a control command
-  through the controller), not an edit to this file.
+  project (no `.cae/`, no state.json, no controller process), so this
+  project is not dogfooding CAE yet — consistent with the decision to keep
+  building the plugin before running it for real. Autonomous execution is
+  not yet functional end-to-end: the plugin can now execute continuations
+  (T-028), but cancellation / model switching / in-client commands are still
+  pending (T-029..T-032), and real acceptance proof is T-034. Starting CAE
+  for real is `cae init` + `cae start` (a control command through the
+  controller), not an edit to this file.
 - Research phase completed; see PROGRESS.md and docs/opencode-integration-notes.md.
 - Controller runtime complete and verified against a simulated client (T-003..T-018, T-033).
 - CLI phase COMPLETE (T-019..T-024): init, start, stop, halt, status, models,
@@ -57,10 +59,17 @@ last_updated: 2026-12-11T03:58:48Z
   `approval_state` capability now true. Typecheck clean; verified by
   typecheck-vs-real-SDK + a fake-OpenCode-context runtime smoke (bind,
   register-with-session, forward+filter+count, lazy bind, override; 5/5
-  stable).
+  stable). T-028 continuation execution: `continuation.ts`
+  (duplicate-continuation guard — no double prompt, no prompting a busy
+  session; event-driven busy/pending state + 45s pending expiry above the
+  controller's 30s watchdog) and a `client.continue` handler that submits the
+  controller's structured prompt via `ctx.session.prompt` (seed guard at bind,
+  feed guard from the live event stream); `continuation` capability now true.
+  Typecheck clean; verified by a fake-ctx + stub-controller smoke that sends
+  real `client.continue` directives (accept / dup-in-flight / busy / retry /
+  busy-at-bind; 5/5 stable).
 - These are simulated-client / simulated-context tests, not real OpenCode
   verification; that is T-034. Session-list/bus runtime shapes are handled
   defensively and confirmed there.
-- Next: T-028..T-032 (continuation execution via ctx.session.prompt,
-  cancellation, model selection, in-client commands, unit tests with a stub
-  controller), then the real acceptance PoC (T-034).
+- Next: T-029..T-032 (cancellation, model selection, in-client commands, unit
+  tests with a stub controller), then the real acceptance PoC (T-034).

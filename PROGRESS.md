@@ -562,3 +562,74 @@ This session — controller, gateway and the simulated-client integration suite:
   event-tracked approval count).
 - Next: T-028 (continuation execution via `ctx.session.prompt` with the
   structured CAE prompt; duplicate-continuation guard).
+
+## 2026-12-11 — Plugin continuation execution (T-028)
+
+- First confirmed the division of labour: the controller already builds the
+  full structured prompt (`cae-core::prompt::build_continuation_prompt`,
+  prompt.rs, unit-tested — it instructs the agent to re-read CAE.md/TASKS.md/
+  PROGRESS.md/AGENTS.md, names the next task, gives numbered steps + rules,
+  handles retry/switch/extra-config) and sends it as `ContinueParams.prompt`.
+  So the plugin's job is to submit that prompt, not to compose it (design D2:
+  controller owns decisions/prompt content, plugin is a thin executor). Also
+  confirmed `ContinueResult.accepted:false` is meaningful, not free: the
+  controller clears `continuation_in_flight`, logs "continuation rejected", and
+  **increments failure_count** ("repeated rejections block") — so guard
+  rejections are real anomalies the controller accounts for.
+- Confirmed `ctx.session.prompt(input: SessionPromptInput): Promise<
+  SessionInboxUser>` from the installed @opencode/client types: input requires
+  `{sessionID, text}`; `SessionInboxUser` is a message record, so the promise
+  resolves on submission (the user message is created), not after the turn
+  completes — so awaiting it returns promptly, matching the controller's
+  expect-accepted-then-watch-for-execution.started model.
+- Implemented in `plugins/opencode/src/`:
+  - `continuation.ts` — `ContinuationGuard`, the duplicate-continuation guard.
+    Two hazards: (1) double prompt when a 2nd `client.continue` arrives before
+    `execution.started` is observed (reconnect races / controller re-dispatch
+    after a watchdog failure); (2) interrupting the user by prompting a session
+    that is already working (controller dispatched on a stale idle). State is
+    driven by the bound session's CAE events (`onEvent`: execution_started
+    clears pending + sets busy; terminal events clear both; session_idle clears
+    busy but KEEPS pending — a submitted prompt can be in flight while the
+    session is momentarily idle) plus a bind-time `seedBusy`. `tryBegin` does
+    check-and-mark in one synchronous step so two concurrent directives cannot
+    both pass. A pending continuation that never sees execution_started expires
+    after 45s — deliberately above the controller's 30s directive-timeout
+    watchdog, so a truly-lost turn is failed controller-side before the plugin
+    stops blocking a retry (real execution.started normally arrives <2s).
+  - `index.ts` — registers a `client.continue` directive handler (before
+    client.start): rejects if unbound; `guard.tryBegin` → on rejection returns
+    `{accepted:false, detail:reason}`; else `await ctx.session.prompt({sessionID,
+    text: params.prompt})` → `{accepted:true}`, or on throw `guard.markFailed()`
+    + `{accepted:false, detail:err}`. Seeds the guard busy at bind
+    (`tryBind`), feeds it from the live event stream (`handleEvent` →
+    `guard.onEvent(mapped.kind)` before forwarding). Deliberately does NOT feed
+    the guard from `reportSessionState` (it runs on every reconnect against a
+    bind-time snapshot; a stale busy flag could wrongly block continuations —
+    the guard is driven by bind-seed + live events only). The client's dispatch
+    loop already rejects directives targeting another session (STATE_CONFLICT),
+    so the handler knows params.session_id is the bound one.
+  - `capabilities.ts` — `continuation: true`.
+- Verification:
+  - `npm run typecheck` clean (strict) — tsc validated the `ctx.session.prompt`
+    call shape against the real generated client types.
+  - Runtime smoke (fake OpenCode ctx with a controllable `session.prompt` +
+    stub TCP controller extended to SEND `client.continue` and read the
+    plugin's response), 5/5 stable: (A) accept (prompt submitted with the
+    directive's text to the bound session) → duplicate while in-flight rejected
+    ("already in flight", no 2nd prompt) → execution.started forwarded → busy
+    rejection ("the session is busy", no prompt) → session.idle → accept again
+    (2nd prompt); (B) submit throws → `{accepted:false}` carrying the error,
+    attempt recorded, then failure cleared → retry accepted; (C) session busy at
+    bind → guard seeded busy → continuation rejected, never attempted.
+  - Synchronised the smoke on forwarded CAE events (guard.onEvent runs before
+    client.sendEvent, so observing the forwarded event proves the guard was
+    updated) rather than arbitrary sleeps — no flakes across 5 runs.
+  - Re-ran the T-027 smoke (updated its now-stale `continuation===false`
+    assertion): 3/3, no regression from the index.ts changes.
+- Honest scope: typecheck-vs-real-SDK + simulated-context verification, NOT
+  real-OpenCode verification. The guard's busy/pending state is plugin-local (a
+  controller restart does not reset it; the live event stream re-syncs it).
+  Real-session acceptance remains T-034.
+- Next: T-029 (cancellation via `ctx.session.interrupt` with honest result
+  reporting — interrupted true/false, unsupported operations reported).

@@ -15,14 +15,19 @@
  *    model selection, curated activity);
  *  - reports the session's current state right after registering.
  *
- * Still absent (later tasks): executing continuations (T-028), cancellation
- * (T-029), model switching (T-030), /cae-* commands (T-031). So the plugin
- * advertises only `approval_state`; the controller dispatches nothing else.
+ * T-028 adds continuation execution: `client.continue` directives submit the
+ * controller's prompt into the bound session via `ctx.session.prompt`, behind
+ * the duplicate-continuation guard (no double prompt, no interrupting a busy
+ * session).
+ *
+ * Still absent (later tasks): cancellation (T-029), model switching (T-030),
+ * /cae-* commands (T-031).
  */
 import { Plugin } from "@opencode/plugin"
 
 import { PLUGIN_CAPABILITIES } from "./capabilities.ts"
 import { ControllerClient } from "./controller-client.ts"
+import { ContinuationGuard, rejectionReason } from "./continuation.ts"
 import {
   eventSessionId,
   mapEvent,
@@ -66,6 +71,7 @@ export default Plugin.define({
     let sessions: SessionSummary[] = []
     let binding = false // guards against concurrent re-bind attempts
     const overrideSession = readOverride(ctx.options as Record<string, unknown>)
+    const guard = new ContinuationGuard()
 
     // --- controller client --------------------------------------------------
     const client = new ControllerClient({
@@ -111,6 +117,9 @@ export default Plugin.define({
           (boundSessionTitle !== undefined ? ` ("${boundSessionTitle}")` : "") +
           (summary !== undefined && !summary.busy ? " [idle]" : " [busy]"),
       )
+      // Seed the continuation guard with the session's current busy state so a
+      // continuation is never submitted into a session that is already working.
+      guard.seedBusy(summary?.busy === true)
       await client.rebindSession(picked, boundSessionTitle)
     }
 
@@ -136,7 +145,10 @@ export default Plugin.define({
       if (boundSessionId === undefined) return
       const summary = sessions.find((s) => s.id === boundSessionId)
       // Busy → execution_started; otherwise session_idle (the controller's
-      // own register-time evaluate dedupes, so this is a safe baseline).
+      // own register-time evaluate dedupes, so this is a safe baseline). Note:
+      // this is a report to the controller only — it does NOT feed the guard,
+      // because `sessions` is a bind-time snapshot and this runs on every
+      // reconnect; the guard is driven by bind-time seeding + the live stream.
       if (summary?.busy === true) client.sendEvent({ kind: "execution_started" })
       else client.sendEvent({ kind: "session_idle" })
     }
@@ -172,7 +184,13 @@ export default Plugin.define({
       }
 
       const mapped = mapEvent(ev, boundSessionId, pendingApprovals)
-      if (mapped !== null) client.sendEvent(mapped)
+      if (mapped !== null) {
+        // Drive the continuation guard from the live stream (execution starts
+        // clear a pending submit; terminal events end the turn; idle clears
+        // busy). Other kinds are ignored by the guard.
+        guard.onEvent(mapped.kind)
+        client.sendEvent(mapped)
+      }
     }
 
     function startEventLoop(): void {
@@ -192,6 +210,39 @@ export default Plugin.define({
         }
       })()
     }
+
+    // --- continuation execution (T-028) -------------------------------------
+    // The controller sends `client.continue` with the full prompt text it
+    // built (build_continuation_prompt); we submit it into the bound session
+    // via ctx.session.prompt, behind the duplicate-continuation guard. The
+    // client's dispatch loop has already rejected directives targeting any
+    // other session (STATE_CONFLICT), so params.session_id is the bound one.
+    client.setDirectiveHandlers({
+      "client.continue": async (params) => {
+        if (boundSessionId === undefined) {
+          return { accepted: false, detail: "no session bound yet" }
+        }
+        const decision = guard.tryBegin(Date.now())
+        if (!decision.ok) {
+          const reason = rejectionReason(decision.rejection ?? "already-in-flight")
+          log(`continuation rejected: ${reason}`)
+          return { accepted: false, detail: reason }
+        }
+        try {
+          await ctx.session.prompt({ sessionID: boundSessionId, text: params.prompt })
+          log(
+            `continuation submitted (task ${params.task ?? "?"}, attempt ${params.attempt})`,
+          )
+          return { accepted: true }
+        } catch (err) {
+          // Submission failed: clear the in-flight mark so a retry is allowed.
+          guard.markFailed()
+          const msg = err instanceof Error ? err.message : String(err)
+          log(`continuation failed to submit: ${msg}`)
+          return { accepted: false, detail: msg }
+        }
+      },
+    })
 
     // --- kick off -----------------------------------------------------------
     // Bind before starting the client so the first registration already
