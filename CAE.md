@@ -17,11 +17,11 @@ model:
 
 task:
   current: null
-  last_completed: T-029
-  next: T-030
+  last_completed: T-030
+  next: T-031
 
 blockers: []
-last_updated: 2026-12-11T08:39:39Z
+last_updated: 2026-12-11T10:38:39Z
 ```
 
 ## Notes
@@ -32,8 +32,8 @@ last_updated: 2026-12-11T08:39:39Z
   project is not dogfooding CAE yet — consistent with the decision to keep
   building the plugin before running it for real. Autonomous execution is
   not yet functional end-to-end: the plugin can now execute continuations
-  (T-028) and cancellations (T-029), but model switching / in-client commands
-  are still pending (T-030..T-032), and real acceptance proof is T-034.
+  (T-028), cancellations (T-029), and model selection (T-030), but in-client
+  commands are still pending (T-031), and real acceptance proof is T-034.
   Starting CAE for real is `cae init` + `cae start` (a control command through
   the controller), not an edit to this file.
 - Research phase completed; see PROGRESS.md and docs/opencode-integration-notes.md.
@@ -76,9 +76,18 @@ last_updated: 2026-12-11T08:39:39Z
   smoke sending real `client.cancel` directives (success / nothing-running /
   discrepancy / failure; 5/5 stable). Known gap: the plugin context does not
   expose the session inbox, so a not-yet-started queued continuation cannot be
-  cancelled explicitly (T-034 question).
+  cancelled explicitly (T-034 question). T-030 model selection: a
+  `client.selectModel` handler that switches via `ctx.session.switchModel` and
+  confirms against `ctx.session.get` before reporting `activated` (a switch
+  that never shows up is reported not-confirmed, never silently trusted), plus
+  a `client.listModels` handler snapshotting `ctx.model.list` for availability
+  (a listing failure surfaces as an RPC error, not "no models");
+  `model_switch`/`model_list` capabilities now true. Typecheck clean; verified
+  by a fake-ctx + stub-controller smoke (list+map / list-failure / switch+
+  confirm / not-confirmed / switch-failure; 5/5 stable). T-027/T-028/T-029
+  smokes re-run: no regression.
 - These are simulated-client / simulated-context tests, not real OpenCode
   verification; that is T-034. Session-list/bus runtime shapes are handled
   defensively and confirmed there.
-- Next: T-030..T-032 (model selection, in-client commands, unit tests with a
-  stub controller), then the real acceptance PoC (T-034).
+- Next: T-031..T-032 (in-client commands, unit tests with a stub controller),
+  then the real acceptance PoC (T-034).

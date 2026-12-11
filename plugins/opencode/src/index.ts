@@ -25,15 +25,24 @@
  * interrupt cannot be confirmed, the discrepancy is reported as an unconfirmed
  * operation rather than silently swallowed).
  *
- * Still absent (later tasks): model switching (T-030), /cae-* commands
- * (T-031).
+ * T-030 adds model selection: `client.selectModel` switches the bound session
+ * via `ctx.session.switchModel` and confirms the switch against the session's
+ * own model reference before reporting `activated`; `client.listModels`
+ * snapshots available models via `ctx.model.list` for availability checks.
+ *
+ * Still absent (later tasks): /cae-* in-client commands (T-031).
  */
 import { Plugin } from "@opencode/plugin"
 
 import { PLUGIN_CAPABILITIES } from "./capabilities.ts"
 import { ControllerClient } from "./controller-client.ts"
 import { ContinuationGuard, rejectionReason } from "./continuation.ts"
-import type { CancelResult } from "./protocol.ts"
+import type {
+  CancelResult,
+  ListModelsResult,
+  RemoteModel,
+  SelectModelResult,
+} from "./protocol.ts"
 import {
   eventSessionId,
   mapEvent,
@@ -43,13 +52,13 @@ import {
 import { pickCaeSession, toSummaries, type SessionSummary } from "./session-binder.ts"
 import { PLUGIN_VERSION } from "./version.ts"
 
-/** Pull the session array out of whatever shape ctx.session.list returns. */
-function extractList(result: unknown): unknown {
+/** Pull an array out of whatever shape a list call returns (session list, model list, …). */
+function extractList(result: unknown): unknown[] {
   if (Array.isArray(result)) return result
   if (result !== null && typeof result === "object") {
     const r = result as Record<string, unknown>
     for (const key of ["data", "sessions", "items"] as const) {
-      if (Array.isArray(r[key])) return r[key]
+      if (Array.isArray(r[key])) return r[key] as unknown[]
     }
   }
   return []
@@ -63,6 +72,35 @@ function readOverride(options: Record<string, unknown>): string | null {
 
 function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/**
+ * Map one OpenCode model record to a CAE RemoteModel, or null if it does not
+ * look like one. `model_id` uses the model's `id` — the same identifier
+ * `ctx.session.switchModel` and `SessionInfo.model` key on — so a model the
+ * client lists is the same model a `selectModel` can activate and the
+ * controller's availability match (provider_id + model_id) is consistent.
+ */
+function toRemoteModel(raw: unknown): RemoteModel | null {
+  if (raw === null || typeof raw !== "object") return null
+  const r = raw as Record<string, unknown>
+  const id = typeof r["id"] === "string" ? (r["id"] as string) : undefined
+  const providerID = typeof r["providerID"] === "string" ? (r["providerID"] as string) : undefined
+  if (id === undefined || id === "" || providerID === undefined || providerID === "") return null
+  const name = typeof r["name"] === "string" ? (r["name"] as string) : undefined
+  const m: RemoteModel = { provider_id: providerID, model_id: id }
+  if (name !== undefined) m.name = name
+  return m
+}
+
+/** Does a session model reference (SessionInfo.model) point at the target? */
+function modelRefMatches(ref: unknown, providerId: string, modelId: string): boolean {
+  if (ref === null || typeof ref !== "object") return false
+  const r = ref as Record<string, unknown>
+  if (r["providerID"] !== providerId) return false
+  return r["id"] === modelId || r["modelID"] === modelId
 }
 
 export default Plugin.define({
@@ -221,6 +259,31 @@ export default Plugin.define({
       })()
     }
 
+    // --- model selection (T-030) --------------------------------------------
+    // Confirm a switch actually took effect before reporting activated:true.
+    // The controller treats activated:true as authoritative (it records the
+    // target as the active model), so we verify against the session's own
+    // model reference rather than trusting switchModel's resolution alone.
+    // Bounded poll: OpenCode applies the switch, then session.get reflects it.
+    const CONFIRM_ATTEMPTS = 6
+    const CONFIRM_INTERVAL_MS = 400
+    async function confirmModelSelected(
+      sessionId: string,
+      providerId: string,
+      modelId: string,
+    ): Promise<boolean> {
+      for (let i = 0; i < CONFIRM_ATTEMPTS; i++) {
+        if (i > 0) await sleep(CONFIRM_INTERVAL_MS)
+        try {
+          const info = (await ctx.session.get({ sessionID: sessionId })) as { model?: unknown }
+          if (modelRefMatches(info?.model, providerId, modelId)) return true
+        } catch {
+          // session.get failed this round; keep trying within the window.
+        }
+      }
+      return false
+    }
+
     // --- continuation execution (T-028) -------------------------------------
     // The controller sends `client.continue` with the full prompt text it
     // built (build_continuation_prompt); we submit it into the bound session
@@ -304,6 +367,49 @@ export default Plugin.define({
             note: `interrupt failed: ${msg}`,
           }
         }
+      },
+      "client.selectModel": async (params) => {
+        if (boundSessionId === undefined) {
+          return { activated: false, detail: "no session bound yet" }
+        }
+        const target = `${params.provider_id}/${params.model_id}` +
+          (params.alias !== undefined ? ` (alias ${params.alias})` : "")
+        log(`model switch requested: ${target}`)
+        try {
+          await ctx.session.switchModel({
+            sessionID: boundSessionId,
+            model: { id: params.model_id, providerID: params.provider_id },
+          })
+        } catch (err) {
+          const msg = errMessage(err)
+          log(`model switch failed: ${msg}`)
+          return { activated: false, detail: `switchModel failed: ${msg}` }
+        }
+        // Confirm before claiming success; a switch that never shows up is
+        // reported as not confirmed rather than silently trusted.
+        if (await confirmModelSelected(boundSessionId, params.provider_id, params.model_id)) {
+          log(`model switch confirmed: ${target}`)
+          return { activated: true }
+        }
+        log(`model switch NOT confirmed: ${target}`)
+        return {
+          activated: false,
+          detail: "switch not confirmed: the session does not report the target model",
+        }
+      },
+      "client.listModels": async (): Promise<ListModelsResult> => {
+        // Snapshot of the models this OpenCode instance reports. The controller
+        // matches these against the CAE registry (Verified/Unavailable). On
+        // failure we let the error propagate so the client answers with an RPC
+        // error — the controller then reports availability_checked:false (cae
+        // models) / skips the switch pre-check (cae switch), instead of
+        // mistaking a listing failure for "no models available".
+        const listed = await ctx.model.list()
+        const models = extractList(listed)
+          .map(toRemoteModel)
+          .filter((m): m is RemoteModel => m !== null)
+        log(`listModels: ${models.length} model(s) reported`)
+        return { models }
       },
     })
 

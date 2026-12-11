@@ -11,6 +11,19 @@ protocol: `specification/` (once written) and `crates/cae-protocol`.
 
 ## Status
 
+**Model selection (T-030).** A `client.selectModel` directive switches the
+bound session via `ctx.session.switchModel`, then **confirms** the switch
+against the session's own model reference (`ctx.session.get`) before reporting
+`activated` — the controller treats `activated:true` as authoritative, so a
+switch that never shows up is reported as not confirmed rather than silently
+trusted. `client.listModels` snapshots available models via `ctx.model.list`
+for the controller's availability check (`cae models` / `cae switch`); a listing
+failure surfaces as an RPC error (the controller then reports
+`availability_checked:false` / skips the switch pre-check) instead of being
+mistaken for "no models available". Model identity uses the model's `id` — the
+same field `switchModel` and the session's model reference key on — so a listed
+model is the one a switch can activate.
+
 **Cancellation (T-029).** A `client.cancel` directive interrupts the bound
 session's active execution via `ctx.session.interrupt` (the native cancellation
 mechanism; `resume` is deliberately not set, so a CAE halt never resumes
@@ -50,11 +63,11 @@ interrupted}`, `permission.{asked,replied}` (with a pending-approval count),
 High-frequency per-token events are deliberately not subscribed. It reports the
 session's current state right after registering.
 
-It advertises three capabilities: `approval_state` (permission events),
-`continuation` (T-028), and `cancellation` (T-029). Model switching (T-030) and
-`/cae-*` in-client commands (T-031) are not implemented yet, so the controller
-keeps the client connected but dispatches nothing beyond what those capabilities
-gate. Real-session acceptance: T-034.
+It advertises five capabilities: `approval_state` (permission events),
+`continuation` (T-028), `cancellation` (T-029), `model_switch` and `model_list`
+(T-030). `/cae-*` in-client commands (T-031) are not implemented yet, so the
+controller keeps the client connected but dispatches nothing beyond what those
+capabilities gate. Real-session acceptance: T-034.
 
 Known limitations (to confirm in T-034 against a real OpenCode): the session
 list/bus shapes are handled defensively (the generated client types vary),
@@ -62,9 +75,12 @@ list/bus shapes are handled defensively (the generated client types vary),
 pending-approval count is tracked from events (a permission already pending when
 the plugin binds is not counted until it is asked/replied again), the
 continuation guard's busy/pending state is plugin-local (a controller restart
-does not reset it; the live event stream re-syncs it), and cancellation cannot
+does not reset it; the live event stream re-syncs it), cancellation cannot
 explicitly clear a not-yet-started queued continuation message (the plugin
-context does not expose the session inbox).
+context does not expose the session inbox), and model-switch confirmation relies
+on `ctx.session.get` reflecting the new model within a ~2.4s window (and model
+availability matching assumes CAE registry `model_id`s equal OpenCode model
+`id`s).
 
 ## Requirements
 

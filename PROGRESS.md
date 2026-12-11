@@ -689,3 +689,67 @@ This session — controller, gateway and the simulated-client integration suite:
   interrupt also clears queued inbox items is a T-034 real-session question.
 - Next: T-030 (model selection via `ctx.session.switchModel` + confirmation;
   availability check via `ctx.model.list`).
+
+## 2026-12-11 — Plugin model selection (T-030)
+
+- Confirmed the controller contract before implementing:
+  - `client.listModels` (params `{}`) is sent by `cae models` and by `cae
+    switch` (availability pre-check) ONLY when the client declared
+    `model_list`; wait is min(directive_timeout, 10s). Result
+    `ListModelsResult{models: RemoteModel[]}`; the controller matches
+    provider_id+model_id against the registry → Verified/Unavailable, and
+    `cae switch` REFUSES (MODEL_NOT_FOUND) if the target is absent. On an RPC
+    ERROR the controller reports `availability_checked:false` (models) / skips
+    the pre-check (switch) — so a listing failure must NOT be reported as "no
+    models" (that would wrongly mark everything Unavailable / refuse switches).
+  - `client.selectModel` (params `{session_id, provider_id, model_id, alias?}`)
+    is sent by `commit_switch` at a task boundary, only when `model_switch` is
+    declared. Result `SelectModelResult{activated, detail?}`: `activated:true`
+    → the controller confirms via `engine::on_model_selected` (records the
+    target as active, `resume_after_switch`, may evaluate_idle); `false` →
+    Blocked + blocker. The controller confirms via BOTH this response AND the
+    forwarded `model_selected` event (engine::on_model_selected is idempotent:
+    first confirms, second → Ignored).
+- SDK shapes (installed @opencode/client + schema): `ctx.session.switchModel({
+  sessionID, model:{id, providerID, variant?} })` → void; `ctx.session.get({
+  sessionID })` → SessionInfo with `model?: ModelRef{id, providerID}`;
+  `ctx.model.list()` → `{location, data: ModelInfo[]}` (ModelInfo has id,
+  modelID, providerID, name). Both switchModel and the session's ModelRef key
+  on `id`, so CAE's `model_id` must equal OpenCode's model `id` — listModels
+  therefore reports `model_id: m.id` for availability consistency.
+- Implemented in `plugins/opencode/src/index.ts`:
+  - `client.listModels` handler: `ctx.model.list()` → `extractList` (tightened
+    its return type to `unknown[]` so it is reusable for both session and model
+    lists) → `toRemoteModel` (defensive; drops entries without a non-empty
+    id+providerID; maps id→model_id, providerID→provider_id, name). On failure
+    the error propagates so the client answers with an RPC error (honest: the
+    controller distinguishes "listing failed" from "no models").
+  - `client.selectModel` handler: unbound → `{activated:false}`; else
+    `ctx.session.switchModel({sessionID, model:{id, providerID}})`; on throw →
+    `{activated:false, detail}`; on resolve → `confirmModelSelected` (bounded
+    poll of `ctx.session.get`, 6 attempts × 400ms ≈ 2.4s) confirms the session
+    reports the target before returning `{activated:true}`; a switch that never
+    shows up is `{activated:false, detail:"switch not confirmed…"}` — honest,
+    never silently trusted (the controller treats activated:true as
+    authoritative).
+  - `capabilities.ts` — `model_switch: true`, `model_list: true`.
+- Verification:
+  - `npm run typecheck` clean (strict) — tsc validated `ctx.session.switchModel`,
+    `ctx.session.get`, `ctx.model.list` against the real generated types.
+  - Runtime smoke (fake ctx with controllable switchModel/get/model.list + stub
+    TCP controller sending listModels/selectModel), 5/5 stable: (A) listModels
+    maps OpenCode models (invalid entries dropped) + model_switch/model_list
+    capabilities registered; (B) listModels failure → the directive REJECTS with
+    an RPC error (not `{models:[]}`); (C) switch + confirm → `{activated:true}`,
+    switchModel got the target model/session; (D) switch resolves but the
+    session never reports the target → `{activated:false, detail:"not
+    confirmed"}` (honest negative); (E) switchModel throws →
+    `{activated:false}` with the error, returned fast (no confirm polling).
+  - Re-ran the T-027/T-028/T-029 smokes (the extractList return-type change
+    touches the T-027 session-list path): all still pass, no regression.
+- Honest scope: typecheck-vs-real-SDK + simulated-context verification, NOT
+  real-OpenCode verification. Two T-034 questions recorded in the README: does
+  `ctx.session.get` reflect a switched model within the ~2.4s window, and do
+  CAE registry `model_id`s equal OpenCode model `id`s (availability matching).
+- Next: T-031 (in-client commands /cae-status, /cae-stop, /cae-halt routed to
+  the controller directly, not through the model).
