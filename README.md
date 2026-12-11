@@ -50,6 +50,22 @@ cae stop                     # graceful shutdown at task boundary
 cae halt                     # immediate cancellation
 ```
 
+## Documentation
+
+Specification (matches the implementation):
+
+- [specification/protocol.md](specification/protocol.md) — wire protocol: transport,
+  authentication, roles, all client and operator methods, error codes
+- [specification/commands.md](specification/commands.md) — CAE control commands and the
+  `cae` CLI, configuration reference
+- [specification/states.md](specification/states.md) — execution state machine: states,
+  transition table, invariants, counters and limits
+- [specification/client-interface.md](specification/client-interface.md) — what a client
+  plugin must implement, with a conformance checklist
+
+Also: [docs/opencode-integration-notes.md](docs/opencode-integration-notes.md) (verified
+OpenCode V2 API facts), `plugins/opencode/README.md` (plugin install and development).
+
 ## Status
 
 Proof of concept in progress. See TASKS.md and PROGRESS.md.

@@ -1012,3 +1012,43 @@ This session — controller, gateway and the simulated-client integration suite:
   verification steps written down. Also documented: tps-meter is a TUI
   plugin, independent of CAE's server plugin.
 - No code changes for this task (verification + documentation only).
+
+## T-036: Specification documents - complete
+
+- Created `specification/` with four documents, each written from the
+  implementation (not from memory): `protocol.md` (transport/framing,
+  controller.json discovery, roles + gating, protocol versioning + permanent
+  registration failures, all client->controller methods, all directives with
+  timeout/watchdog semantics, full ctl.* table, shared shapes, lifecycle),
+  `commands.md` (the seven CAE control commands + parsing rules +
+  authorized-channels-only rule; every CLI command with its with/without-
+  controller behavior, exit codes, output conventions, config.toml reference),
+  `states.md` (eight states, the exact transition table from state.rs,
+  invariants, command + engine + turn-outcome transition drivers, the
+  on_idle decision order including the stop-before-completion consequence,
+  counters/limits table, settling + exit semantics, persistence/recovery),
+  `client-interface.md` (thin-client principles, registration behavior,
+  capability degradation table, mandatory turn-end event reporting incl. the
+  OpenCode 2.4.6 no-session.idle finding, directive handler requirements,
+  session binding, in-client commands, lifecycle, conformance checklist,
+  reference-implementation module map).
+- Fact-checking pass against the source caught and fixed three spec errors
+  before completion: ctl.shutdown returns `{shutting_down: true}` (not
+  AckResult); `cae cancel-switch` spawns a temporary controller when a
+  pending switch is persisted (not a plain no-op); `cae switch`'s no-
+  controller refusal is a CLI-level error distinct from the controller's
+  STATE_CONFLICT. Also verified: STARTUP_GRACE 300s, MAX_LINE 4 MiB,
+  `cae logs`/`clients`/`status`/`models` fallback behaviors,
+  SessionActivity semantics (records activity; does NOT reset stall
+  counters), on_task_report effects, next_eligible blocker skipping,
+  SelectModel confirmation paths (directive result OR matching
+  model_selected event).
+- Documented honestly as reserved/responder-only: `client.getStatus` and
+  `client.ping` are in the protocol and the reference client answers them,
+  but the controller does not initiate either in protocol version 1.
+- README.md: added a Documentation section linking the four specs + the
+  integration notes (the layout tree already referenced specification/).
+- No code changes. Verification: every claim traced to source files read
+  during this task (cae-protocol messages/rpc/commands, cae-core
+  controller/engine/state/config/models/tasks/store, cae-cli cli/start/
+  stop_halt/switch_cmd/logs/clients/init/status/models_cmd).

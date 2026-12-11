@@ -17,11 +17,11 @@ model:
 
 task:
   current: null
-  last_completed: T-035
-  next: T-036
+  last_completed: T-036
+  next: T-037
 
 blockers: []
-last_updated: 2026-12-11T18:05:00Z
+last_updated: 2026-12-11T18:10:00Z
 ```
 
 ## Notes
@@ -132,6 +132,15 @@ last_updated: 2026-12-11T18:05:00Z
   plugin = identical behavior for all clients; headless CLI machine-verified;
   TUI/Desktop need manual verification - steps written in
   docs/opencode-integration-notes.md). No code changes.
-- Next: docs/packaging - T-036 (specification documents), T-037 (user
-  documentation), T-038 (distributable templates), T-039 (release packaging
-  scripts, prepared NOT published).
+- T-036 COMPLETE: `specification/` created with protocol.md, commands.md,
+  states.md, client-interface.md - all written from the implementation and
+  fact-checked against source (three spec errors caught and fixed during the
+  pass: ctl.shutdown result shape, cancel-switch temporary-controller
+  behavior, switch no-controller refusal). client.getStatus/client.ping
+  documented as reserved/responder-only (controller does not initiate them in
+  protocol v1). README gains a Documentation section. No code changes.
+- Next: T-037 (user documentation: README polish, installation, OpenCode
+  integration guide, model registration, client plugin development guide,
+  troubleshooting, known limitations), T-038 (distributable templates,
+  verified via the acceptance project), T-039 (release packaging scripts,
+  prepared NOT published).
