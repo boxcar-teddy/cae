@@ -21,12 +21,19 @@ task:
   next: T-027
 
 blockers: []
-last_updated: 2026-12-11T01:10:00Z
+last_updated: 2026-12-11T03:06:24Z
 ```
 
 ## Notes
 
-- Autonomous execution for this project has not been started (INACTIVE).
+- The `state: ACTIVE` above is a human-readable development-session flag,
+  NOT controller state. The CAE controller has never been run on this
+  project (no `.cae/`, no state.json, no controller process). Autonomous
+  execution is not yet functional: the OpenCode plugin the controller
+  dispatches to does not implement continuation / cancellation / model
+  switching yet (T-027..T-032 in progress); real acceptance proof is T-034.
+  Starting CAE for real is `cae init` + `cae start` (a control command
+  through the controller), not an edit to this file.
 - Research phase completed; see PROGRESS.md and docs/opencode-integration-notes.md.
 - Controller runtime complete and verified against a simulated client (T-003..T-018, T-033).
 - CLI phase COMPLETE (T-019..T-024): init, start, stop, halt, status, models,
