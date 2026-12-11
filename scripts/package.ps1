@@ -1,0 +1,143 @@
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+    Build and bundle CAE release artifacts (Windows).
+
+.DESCRIPTION
+    Produces dist/cae-<version>-<platform>/ plus a .zip archive and SHA256
+    checksum:
+      - bin/cae.exe            the release controller/CLI binary
+      - opencode-plugin/       the OpenCode client plugin (source only;
+                               node_modules excluded - the installer runs
+                               npm install, per plugins/opencode/README.md)
+      - templates/             distributable project templates
+      - specification/         protocol / commands / states / client interface
+      - docs/                  user guides and integration notes
+      - README.md, RELEASE-NOTES.txt
+
+    This script PREPARES artifacts only. It never publishes: no cargo
+    publish, no npm publish, no git tag, no release creation. Publication
+    requires explicit project authorization.
+
+.PARAMETER SkipBuild
+    Reuse the existing target/release binary instead of rebuilding.
+
+.PARAMETER WithTests
+    Run the test suites first (cargo test --workspace; plugin typecheck +
+    npm test). Recommended before packaging.
+
+.EXAMPLE
+    pwsh scripts/package.ps1 -WithTests
+#>
+[CmdletBinding()]
+param(
+    [switch]$SkipBuild,
+    [switch]$WithTests
+)
+
+$ErrorActionPreference = "Stop"
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+Set-Location $RepoRoot
+
+# --- versions and identity -------------------------------------------------
+$cargoToml = Get-Content "Cargo.toml" -Raw
+if ($cargoToml -match '(?s)\[workspace\.package\].*?version\s*=\s*"([^"]+)"') {
+    $Version = $Matches[1]
+} else {
+    throw "cannot read workspace version from Cargo.toml"
+}
+$PluginVersion = (Get-Content "plugins/opencode/package.json" -Raw | ConvertFrom-Json).version
+$Commit = "unknown"
+try { $Commit = (git rev-parse --short HEAD).Trim() } catch { }
+$Platform = "windows-x86_64"
+if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { $Platform = "windows-aarch64" }
+
+$DistDir = Join-Path $RepoRoot "dist"
+$PkgDir = Join-Path $DistDir "cae-$Version-$Platform"
+$Archive = "$PkgDir.zip"
+
+Write-Host "CAE $Version (plugin $PluginVersion, commit $Commit) -> $Platform"
+
+# --- optional tests ----------------------------------------------------------
+if ($WithTests) {
+    Write-Host "== cargo test --workspace =="
+    cargo test --workspace
+    if ($LASTEXITCODE -ne 0) { throw "workspace tests failed" }
+    Write-Host "== plugin typecheck + tests =="
+    Push-Location "plugins/opencode"
+    try {
+        npm run typecheck
+        if ($LASTEXITCODE -ne 0) { throw "plugin typecheck failed" }
+        npm test
+        if ($LASTEXITCODE -ne 0) { throw "plugin tests failed" }
+    } finally { Pop-Location }
+}
+
+# --- build -------------------------------------------------------------------
+if (-not $SkipBuild) {
+    Write-Host "== cargo build --release --locked =="
+    cargo build --release --locked
+    if ($LASTEXITCODE -ne 0) { throw "release build failed" }
+}
+$Bin = "target/release/cae.exe"
+if (-not (Test-Path $Bin)) {
+    throw "release binary not found at $Bin - build first (drop -SkipBuild)"
+}
+
+# --- assemble the package ----------------------------------------------------
+if (Test-Path $PkgDir) { Remove-Item $PkgDir -Recurse -Force }
+New-Item -ItemType Directory -Path $PkgDir | Out-Null
+
+New-Item -ItemType Directory -Path (Join-Path $PkgDir "bin") | Out-Null
+Copy-Item $Bin (Join-Path $PkgDir "bin\cae.exe")
+
+$PlugDest = Join-Path $PkgDir "opencode-plugin"
+New-Item -ItemType Directory -Path $PlugDest | Out-Null
+Copy-Item "plugins/opencode/src" $PlugDest -Recurse
+Copy-Item "plugins/opencode/tests" $PlugDest -Recurse
+foreach ($f in @("package.json", "package-lock.json", "tsconfig.json", "README.md")) {
+    if (Test-Path (Join-Path "plugins/opencode" $f)) {
+        Copy-Item (Join-Path "plugins/opencode" $f) $PlugDest
+    }
+}
+
+Copy-Item "templates" $PkgDir -Recurse
+Copy-Item "specification" $PkgDir -Recurse
+Copy-Item "docs" $PkgDir -Recurse
+Copy-Item "README.md" $PkgDir
+
+$BinHash = (Get-FileHash (Join-Path $PkgDir "bin\cae.exe") -Algorithm SHA256).Hash.ToLower()
+$Notes = @"
+CAE $Version - $Platform
+Built:   $(Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz")
+Commit:  $Commit
+Plugin:  cae-opencode $PluginVersion (source bundle; run npm install in
+         opencode-plugin/ after copying it into your project)
+Binary:  bin/cae.exe
+SHA256:  $BinHash
+
+STATUS: PREPARED, NOT PUBLISHED. No package, tag or release has been
+created or published by this script; publication requires explicit
+authorization.
+
+Quick start (see README.md and docs/installation.md):
+  1. Put bin/cae.exe on your PATH (or invoke by full path).
+  2. In your project: copy templates/*.md to the project root, run
+     ``cae init``, adapt .cae/models.toml (docs/models.md).
+  3. Install the OpenCode plugin: copy opencode-plugin/ to
+     <project>/.opencode/plugins/cae and run npm install there.
+  4. cae start  /  cae status  /  cae stop  /  cae halt
+"@
+Set-Content -Path (Join-Path $PkgDir "RELEASE-NOTES.txt") -Value $Notes -Encoding UTF8
+
+# --- archive + checksum ------------------------------------------------------
+if (Test-Path $Archive) { Remove-Item $Archive -Force }
+if (Test-Path "$Archive.sha256") { Remove-Item "$Archive.sha256" -Force }
+Compress-Archive -Path (Join-Path $PkgDir "*") -DestinationPath $Archive
+$Hash = (Get-FileHash $Archive -Algorithm SHA256).Hash.ToLower()
+Set-Content -Path "$Archive.sha256" -Value "$Hash  $(Split-Path -Leaf $Archive)" -Encoding UTF8
+
+Write-Host ""
+Write-Host "artifact: $Archive"
+Write-Host "sha256:   $Hash"
+Write-Host "NOT PUBLISHED - publication requires explicit authorization."

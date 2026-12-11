@@ -32,10 +32,9 @@ cae/
 │   └── opencode/       # OpenCode client plugin (TypeScript)
 ├── templates/          # distributable AGENTS.md / CAE.md / TASKS.md / PROGRESS.md
 ├── specification/      # protocol, commands, states, client interface
-├── docs/               # integration notes and guides
-├── examples/
-├── scripts/
-└── tests/              # cross-crate integration tests
+├── docs/               # user guides and integration notes
+├── scripts/            # release packaging (prepared, not published)
+└── target/             # build output (git-ignored)
 ```
 
 ## Quick start
@@ -77,4 +76,9 @@ OpenCode V2 API facts), `plugins/opencode/README.md` (plugin install and develop
 
 ## Status
 
-Proof of concept in progress. See TASKS.md and PROGRESS.md.
+Proof of concept complete and verified end-to-end against a real OpenCode
+session (automatic continuation across turns, STOP, restart, HALT — see
+PROGRESS.md, T-034). Pre-release: everything builds and runs from source,
+packaging scripts prepare artifacts (`scripts/`), but nothing is published
+and no license has been chosen yet. All tasks in TASKS.md are complete.
+See PROGRESS.md for history.

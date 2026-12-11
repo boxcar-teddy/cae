@@ -17,11 +17,11 @@ model:
 
 task:
   current: null
-  last_completed: T-038
-  next: T-039
+  last_completed: T-039
+  next: null
 
 blockers: []
-last_updated: 2026-12-11T18:24:00Z
+last_updated: 2026-12-11T18:36:00Z
 ```
 
 ## Notes
@@ -153,6 +153,15 @@ last_updated: 2026-12-11T18:24:00Z
   tasks, fenced example ignored -> stop -> INACTIVE -> offline status still
   parses); acceptance project AGENTS.md is now a template instance and its
   CAE.md records the alignment. No code changes.
-- Next: T-039 (release packaging scripts for Windows/Linux/macOS - prepared,
-  NOT published; publication requires explicit authorization). Last
-  remaining task.
+- T-039 COMPLETE: `scripts/package.ps1` + `scripts/package.sh` + README -
+  build/bundle/zip-or-tar/checksum, plugin shipped as source bundle
+  (node_modules excluded), RELEASE-NOTES with the NOT-PUBLISHED status,
+  optional test gates; nothing is published (standing rule). Windows path
+  fully verified end-to-end (tests green, artifact built, packaged binary
+  runs, plugin bundle fresh-installs + typechecks); Linux/macOS script
+  syntax-verified + version-extraction/tar checked under git bash, real
+  Linux/macOS run not possible here (honest scope). README layout tree
+  corrected; Status updated (PoC complete, pre-release).
+- ALL TASKS.md ITEMS COMPLETE (T-001..T-039). The project is at a release
+  decision point: publication and licensing require explicit user
+  authorization. Nothing further is queued.

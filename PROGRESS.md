@@ -1149,3 +1149,42 @@ This session — controller, gateway and the simulated-client integration suite:
   letters{1,10}-alnum{1,10} starting with a digit; fences (` / ~~~) skip
   lines; headings set sections; hash covers id+text+completion.
 - No code changes. README layout tree already listed templates/ (now real).
+
+## T-039: Release packaging scripts - complete (prepared, NOT published)
+
+- Created `scripts/` with `package.ps1` (Windows), `package.sh`
+  (Linux/macOS) and a README (usage, package contents, why the plugin ships
+  as source, pre-packaging test expectations).
+- Both scripts: read the version from `Cargo.toml` [workspace.package]
+  and the plugin version from `plugins/opencode/package.json`; optional
+  `--with-tests` / `-WithTests` (cargo test --workspace + plugin
+  typecheck/test) and `--skip-build`; `cargo build --release --locked`;
+  assemble `dist/cae-<version>-<platform>/` (bin/cae(.exe),
+  opencode-plugin/ source bundle - src+tests+package.json+lock+tsconfig+
+  README, node_modules deliberately excluded so the target machine resolves
+  its own deps via npm install; templates/; specification/; docs/;
+  README.md; RELEASE-NOTES.txt with commit, build time, binary SHA256,
+  quick start, and the NOT-PUBLISHED status line); archive (.zip / .tar.gz)
+  + .sha256; idempotent (replaces a previous package for the same
+  version+platform). Neither script publishes anything - no cargo publish,
+  npm publish, git tag or release creation (standing project rule).
+- Verification (Windows, real run): `pwsh scripts/package.ps1 -WithTests`
+  -> all tests green (171 workspace + 74 plugin), release build ok,
+  artifact `dist/cae-0.1.0-windows-x86_64.zip` (1188 KB) + matching
+  sha256; package contents verified (bin/docs/opencode-plugin/
+  specification/templates + README + RELEASE-NOTES, commit be2cf17);
+  packaged binary runs (`cae 0.1.0`); **plugin bundle installability
+  proven**: fresh copy -> `npm install` (221 packages) -> `npm run
+  typecheck` exit 0.
+- Linux/macOS script: `bash -n` syntax check passed (git bash); the sed
+  version-extraction snippets and tar availability verified by executing
+  them under git bash; the platform guard correctly rejects a Windows host
+  (uname MINGW64 -> unsupported OS). A real Linux/macOS execution was not
+  possible in this environment - honest scope, same as the TUI/Desktop
+  situation in T-035.
+- README.md: layout tree corrected (it listed `examples/` and a
+  top-level `tests/` that never existed; now matches reality incl.
+  `scripts/`); Status section updated honestly (PoC complete and verified
+  per T-034; pre-release, nothing published, no license chosen; all TASKS.md
+  items complete).
+- dist/ is git-ignored; artifacts stay local.
