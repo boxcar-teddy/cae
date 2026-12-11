@@ -11,11 +11,20 @@ protocol: `specification/` (once written) and `crates/cae-protocol`.
 
 ## Status
 
-**Skeleton (T-025).** The plugin loads inside the OpenCode server, reports
-its wiring, and cleans up on unload — but does not yet contact a
-controller. The controller client (connection with backoff, event
-forwarding, directive execution, `/cae-*` in-client commands) lands in
-T-026..T-031, with the real-session acceptance test in T-034.
+**Controller client (T-026).** The plugin loads inside the OpenCode server,
+reads the project's `.cae/controller.json`, and maintains a resilient
+connection to the CAE controller: register with token auth, reconnect with
+exponential backoff, follow controller start/stop/restart (it watches the
+controller file), answer the protocol's `client.ping` heartbeat, and route
+controller directives through a dispatch loop (unsupported directives get
+an honest `CAPABILITY_UNSUPPORTED` error — the plugin never fakes
+completion).
+
+The plugin currently advertises **no capabilities**: continuation
+execution (T-028), cancellation (T-029), model switching (T-030), session
+event forwarding (T-027), and `/cae-*` in-client commands (T-031) are not
+implemented yet, so the controller keeps the client connected but
+dispatches nothing. Real-session acceptance: T-034.
 
 ## Requirements
 

@@ -40,7 +40,7 @@ without verification. Subtasks are indented.
 ## 4. OpenCode plugin
 
 - [x] T-025 Plugin package skeleton (package.json with @opencode/plugin, tsconfig, src layout, README install/config/remove docs); type-checks
-- [ ] T-026 Plugin controller client: connect/reconnect with backoff, token auth, heartbeat, directive dispatch loop
+- [x] T-026 Plugin controller client: connect/reconnect with backoff, token auth, heartbeat, directive dispatch loop
 - [ ] T-027 Plugin event forwarding: session.idle, session.execution.*, permission.asked/replied, session.model.selected, session activity; session identity (project dir + session ID) registration
 - [ ] T-028 Plugin continuation execution via ctx.session.prompt with structured CAE continuation prompt (reads AGENTS/CAE/TASKS/PROGRESS); duplicate-continuation guard
 - [ ] T-029 Plugin cancellation via ctx.session.interrupt with honest result reporting (interrupted true/false, unsupported operations reported)

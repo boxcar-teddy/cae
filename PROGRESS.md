@@ -422,3 +422,72 @@ This session — controller, gateway and the simulated-client integration suite:
   transitive dev-tooling deps, not on the plugin's runtime path.)
 - Next: T-026 (plugin controller client: connect/reconnect with backoff,
   token auth, heartbeat, directive dispatch loop).
+
+## 2026-12-11 — Plugin controller client (T-026)
+
+- Implemented the plugin side of the CAE wire protocol in
+  `plugins/opencode/src/`:
+  - `protocol.ts` — TypeScript mirror of the client-facing surface of
+    `cae-protocol` (JSON-RPC 2.0 envelopes, error codes incl. the
+    application codes -32001..-32005, Capabilities, RegisterParams/Result,
+    ClientEvent/ClientReport tagged unions, all four directive
+    params/results, RemoteStatus, PingResult, ControllerInfo for
+    `.cae/controller.json`). Wire format verified against the Rust
+    definitions (snake_case, `kind`-tagged events, flattened
+    EventParams/ReportParams, Option-as-optional fields).
+  - `controller-client.ts` — `ControllerClient`:
+    - connects to 127.0.0.1:port from `.cae/controller.json` (re-read on
+      every attempt), registers with token + PROTOCOL_VERSION +
+      capabilities; newline-delimited JSON over TCP with a line parser
+      tolerant of junk/parse errors (mirrors gateway.rs framing).
+    - reconnect with exponential backoff (equal jitter, base 1s, cap 30s,
+      all injectable for tests); TCP keepalive on.
+    - controller lifecycle watching: polls controller.json (5s); a changed
+      file (pid:started_at generation key) resets backoff and reconnects;
+      file removal returns to idle-waiting (covers `cae start` after
+      OpenCode is already running, and controller stop).
+    - hard register failures (UNAUTHORIZED / PROTOCOL_MISMATCH /
+      INVALID_PARAMS / METHOD_NOT_FOUND / accepted=false) are permanent
+      for that controller generation — logged, NOT retried forever; a new
+      generation (file rewrite) is retried automatically.
+    - directive dispatch loop: `client.continue` / `client.cancel` /
+      `client.selectModel` / `client.listModels` / `client.getStatus`
+      routed to handlers via `setDirectiveHandlers`; missing handler →
+      CAPABILITY_UNSUPPORTED error (honest: never fake completion);
+      directive session_id must match the bound session else
+      STATE_CONFLICT; `client.ping` (the protocol's heartbeat,
+      controller→client) answered built-in with pong + instance/session.
+    - `sendEvent`/`sendReport` send `client.event`/`client.report`
+      notifications (no id) with instance_id + session_id; dropped with a
+      warning when no session is bound yet or not connected.
+    - heartbeat note: the protocol defines ping controller→client only
+      (lib.rs message-flow); client→controller liveness is covered by TCP
+      keepalive + close/error-driven reconnect. An active plugin-side ping
+      would need a protocol addition (version bump) — not needed today.
+  - `capabilities.ts` — PLUGIN_CAPABILITIES: all false, each flag
+    documented with the task that will flip it (T-027..T-031). Honest
+    registration: the controller connects the client but dispatches
+    nothing until features exist.
+  - `logger.ts` — Logger interface + console/silent implementations
+    (dependency-free, test-injectable).
+  - `index.ts` — setup creates the client (clientId "opencode", OpenCode
+    version, canonical project dir), starts it, stops it on unload.
+- Verification:
+  - `npm run typecheck` clean (strict).
+  - Runtime smoke against a stub TCP controller (4 phases, all passed):
+    (1) happy path — register fields asserted (token/version/caps/session/
+    instance), ping→pong, client.continue→-32005 with no handlers,
+    wrong-session cancel→-32003, session_idle notification received with
+    instance+session and no id; (2) server killed → ≥2 backoff retries →
+    controller.json rewritten (new port/token/generation) → client
+    reconnects and registers with the fresh token; (3) -32001 on register
+    → exactly one attempt, "permanently" logged, no retry within the
+    backoff window, then auto-recovery when the file changes; (4) no
+    controller file at start → idle, connects once the file appears.
+  - Plugin entry smoke: setup() with a fake ctx starts the client against
+    a nonexistent project (stays idle), cleanup stops it.
+  - No stray processes after runs.
+- Smoke script lives in %TEMP% (throwaway); the permanent test suite with
+  the stub controller is T-032.
+- Next: T-027 (event forwarding: session.idle, execution.*, permissions,
+  model selection, activity; session identity registration).
