@@ -17,11 +17,11 @@ model:
 
 task:
   current: null
-  last_completed: T-034
-  next: T-035
+  last_completed: T-035
+  next: T-036
 
 blockers: []
-last_updated: 2026-12-11T17:50:00Z
+last_updated: 2026-12-11T18:05:00Z
 ```
 
 ## Notes
@@ -125,5 +125,13 @@ last_updated: 2026-12-11T17:50:00Z
   mid-task (interrupted=yes -> HALTED -> controller exit), no further
   dispatch, no auto-restart. Evidence in PROGRESS.md and the acceptance
   project's `.cae/` records.
-- Next: T-035 (DCP coexistence + Desktop/TUI findings), then
-  docs/packaging (T-036..T-039).
+- T-035 COMPLETE: DCP coexistence verified (DCP + tps-meter loaded in the
+  same server process as the CAE plugin during the whole acceptance run; no
+  plugin errors; user config untouched, content re-verified; user's 28894
+  service healthy and untouched). Desktop/TUI: reasoned + documented (server
+  plugin = identical behavior for all clients; headless CLI machine-verified;
+  TUI/Desktop need manual verification - steps written in
+  docs/opencode-integration-notes.md). No code changes.
+- Next: docs/packaging - T-036 (specification documents), T-037 (user
+  documentation), T-038 (distributable templates), T-039 (release packaging
+  scripts, prepared NOT published).

@@ -990,3 +990,25 @@ This session — controller, gateway and the simulated-client integration suite:
   (v2.4.6, dedicated server on port 28901, session ses_d9a1398adffe...).
   Evidence: acceptance project `.cae/events.jsonl` / `state.json` /
   `PROGRESS.md` and the controller logs quoted above.
+
+## T-035: DCP coexistence + Desktop/TUI findings - complete
+
+- DCP coexistence VERIFIED: the T-034 acceptance server loaded
+  `@tarquinen/opencode-dcp@latest` and `opencode-tps-meter` in the same
+  process as the CAE plugin (opencode.log "loading plugin" entries, run
+  b3e4704b); the entire acceptance run (continuations, STOP, HALT, restart)
+  executed with DCP active; no plugin ERROR/WARN lines at any point.
+- No config damage: all `~/.config/opencode/` files predate the CAE work
+  (mtimes Dec 8-9) and content still matches the documented inventory
+  (ai-box provider, default model, DCP + tps-meter plugins). CAE installs as
+  a project plugin and needs no global registration. The user's background
+  service (port 28894) was never touched and remained healthy.
+- Desktop vs TUI: documented honestly in
+  docs/opencode-integration-notes.md - the CAE plugin is a server plugin, so
+  behavior is identical for any client connected to a server that loads it;
+  headless CLI is machine-verified (T-034), TUI/Desktop require manual
+  verification (interactive terminal / GUI; a default TUI launch would attach
+  to the user's existing service, which must not be touched). Manual
+  verification steps written down. Also documented: tps-meter is a TUI
+  plugin, independent of CAE's server plugin.
+- No code changes for this task (verification + documentation only).

@@ -129,6 +129,46 @@ Implication for CAE model registry defaults (examples, user-configurable):
 `Qwen4_BF16 = ai-box/Qwen4-35B-A3B-BF16`. Availability must still be verified against the live
 client at runtime (doctor command).
 
+## Coexistence and client modes (T-035, verified 2026-12-11)
+
+### DCP / tps-meter coexistence - VERIFIED
+
+- The T-034 acceptance server (`opencode serve --port 28901`, run `b3e4704b`) loaded the user's
+  global plugins in the same process as the CAE plugin: `@tarquinen/opencode-dcp@latest` and
+  `opencode-tps-meter` (confirmed in `~/.local/share/opencode/log/opencode.log`, "loading plugin"
+  entries; no plugin-related ERROR/WARN lines at any point).
+- The entire acceptance run (multiple turns, automatic continuations, STOP, HALT, restart) executed
+  with DCP active; no interference observed. CAE uses no DCP hooks; DCP prunes context, and a CAE
+  continuation prompt is an ordinary prompt subject to the same pruning.
+- No config damage: every file under `~/.config/opencode/` predates the CAE work (mtimes Dec 8-9,
+  before the first CAE run). CAE installs as a PROJECT plugin (`<project>/.opencode/plugins/cae`)
+  and requires no global registration; the user's background service (port 28894, `service.json`)
+  was never touched and remained healthy (listening, PID verified after the acceptance run).
+- Note: DCP is a V1-era package running under V2 compatibility. CAE targets V2 only; V1-only
+  environments remain a documented limitation.
+
+### Desktop vs TUI - reasoned, not machine-verified (honest scope)
+
+- The CAE plugin is a SERVER plugin: every client connected to a server that loads it (headless CLI
+  `opencode run`, TUI, Desktop) gets identical CAE behavior - the controller talks to the plugin in
+  the server process, never to a client UI.
+- VERIFIED here: headless CLI against a dedicated server (all of T-034).
+- NOT verified here: TUI and Desktop. Launching the TUI needs an interactive terminal, and a default
+  launch would attach to the user's existing background service (port 28894), which CAE work must not
+  touch; Desktop needs the GUI app. These require manual verification:
+  1. TUI: in a terminal, `opencode` in a project with the CAE plugin installed (or attached to a
+     server that loads it); confirm `[cae] plugin ... loaded` in the server log and that `/cae-status`
+     appears as a slash command and returns controller state.
+  2. Desktop: open the project in Desktop (server loads project plugins); same checks. Per OpenCode
+     docs, for Desktop use across arbitrary projects a global plugin install
+     (`~/.config/opencode/plugins/`) is recommended; CAE is currently project-scoped.
+- `opencode-tps-meter` is a TUI plugin (`cli.json`); it is independent of CAE's server plugin and the
+  two coexist by design.
+- Known headless-flow finding from T-034 (applies to all client modes): OpenCode 2.4.6 does not emit
+  `session.idle` in the server-side headless flow; CAE therefore evaluates at turn-end events
+  (execution.started/succeeded/failed/interrupted) and treats any `session.idle` as a harmless
+  redundant trigger.
+
 ## Decisions derived
 
 1. Transport: newline-delimited JSON-RPC 2.0 over TCP 127.0.0.1; port + token in `.cae/controller.json`;
