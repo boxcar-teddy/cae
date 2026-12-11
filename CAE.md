@@ -17,11 +17,11 @@ model:
 
 task:
   current: null
-  last_completed: T-024
-  next: T-025
+  last_completed: T-025
+  next: T-026
 
 blockers: []
-last_updated: 2026-12-11T00:00:00Z
+last_updated: 2026-12-11T00:30:00Z
 ```
 
 ## Notes
@@ -33,10 +33,13 @@ last_updated: 2026-12-11T00:00:00Z
   switch, cancel-switch, clients, logs, doctor — all with human and `--json`
   output, tested (168 workspace tests). Conventions: exit 0 success / 1 error
   (incl. usage errors) / 2 doctor failure; success payloads on stdout, errors
-  on stderr (JSON with --json). Bugs found and fixed with regression tests:
-  T-020 (resume-path startup grace, prompt numbering), T-021 (Windows
-  handle-inheritance leak), T-022 (test cleanup ordering; ModelInfo.available
-  unverified semantics), T-024 (clap usage-error exit code colliding with
-  doctor's 2).
+  on stderr (JSON with --json).
+- OpenCode plugin phase begun (T-025): `plugins/opencode` skeleton created —
+  package.json (@opencode/plugin@2.5.1, ESM, exports → src/index.ts), strict
+  tsconfig, plugin entry (loads/unloads, inert until T-026), README with
+  install/config/remove docs. Typecheck clean; runtime load + setup/cleanup
+  smoke-verified under Node native TS.
 - These are simulated-client tests, not real OpenCode verification; that is T-034.
-- Next: OpenCode plugin (T-025..T-032), then the real acceptance PoC (T-034).
+- Next: T-026..T-032 (plugin controller client, event forwarding, continuation
+  execution, cancellation, model selection, in-client commands, tests), then
+  the real acceptance PoC (T-034).

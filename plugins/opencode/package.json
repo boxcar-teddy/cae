@@ -1,0 +1,31 @@
+{
+  "name": "cae-opencode",
+  "version": "0.1.0",
+  "description": "CAE (Continuous Autonomous Execution) client plugin for OpenCode — connects an OpenCode session to a CAE controller",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/boxcar-teddy/cae",
+    "directory": "plugins/opencode"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@opencode/plugin": "^2.5.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  }
+}

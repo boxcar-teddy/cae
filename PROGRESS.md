@@ -378,3 +378,47 @@ This session — controller, gateway and the simulated-client integration suite:
   `cargo fmt --all` + `cargo clippy --workspace --all-targets` clean;
   0 leftover cae processes. Hand smoke of all exit paths.
 - Next: T-025..T-032 (OpenCode plugin), then T-034 (real acceptance).
+
+## 2026-12-11 — OpenCode plugin skeleton (T-025)
+
+- Created `plugins/opencode/`: the CAE OpenCode client plugin package
+  (V2, `@opencode/plugin@2.5.1`):
+  - `package.json` — name `cae-opencode`, ESM, `exports` map pointing the
+    server part at `src/index.ts` (OpenCode loads TS directly; no build
+    step), `@opencode/plugin` as a runtime dependency, `typescript` +
+    `@types/node` as dev dependencies, `npm run typecheck` script. No
+    license field (license selection requires explicit user authorization).
+    `package-lock.json` committed for reproducibility; `node_modules/` is
+    covered by the root .gitignore.
+  - `tsconfig.json` — strict mode (+ `noUncheckedIndexedAccess`),
+    NodeNext module/resolution, `noEmit`, `allowImportingTsExtensions`
+    (explicit `.ts` import specifiers — they resolve identically under
+    tsc, Bun and Node's native TS; the `.js`-specifier convention does
+    NOT resolve under Node without a bundler).
+  - `src/index.ts` — `Plugin.define({ id: "cae", setup })`: logs load
+    (plugin version, OpenCode version, canonical project dir from
+    `ctx.location.project`) and returns an unload cleanup. Inert until
+    T-026: no controller contact, no execution influence.
+  - `src/version.ts` — `PLUGIN_VERSION` (reported to the controller at
+    registration in T-026).
+  - `README.md` — status (skeleton), requirements (OpenCode >= 2.x,
+    `cae init`'d project, Node >= 20), per-project and global install
+    (copy/link into `.opencode/plugins/`, `npm install`, verify with
+    `opencode plugin list/check`), configure (mechanism documented; no
+    CAE-specific options yet; additive to existing config — no providers/
+    models/plugins-array changes), remove (delete directory +
+    `opencode service restart`; `opencode plugin remove` noted as
+    registry-only), development (`npm run typecheck`; tests arrive in
+    T-032).
+- SDK API verified against the installed `@opencode/plugin@2.5.1` types
+  (not just the research notes): `Plugin.define({ id, setup(ctx) })` with
+  the full domain context (session/event/model/permission/command/...),
+  `Cleanup` return, `ctx.app.{name,version,channel}`, `ctx.location` =
+  `{ directory, workspaceID?, project: { id, directory, canonical } }`.
+- Verification: `npm run typecheck` clean (strict, against the real SDK
+  types); runtime smoke under Node 26 native TS: the module loads and
+  `setup()` with a fake context logs load/unload and returns a cleanup
+  function. (`npm audit fix` applied; remaining audit items are
+  transitive dev-tooling deps, not on the plugin's runtime path.)
+- Next: T-026 (plugin controller client: connect/reconnect with backoff,
+  token auth, heartbeat, directive dispatch loop).
