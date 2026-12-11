@@ -16,7 +16,8 @@
     "README.md"
   ],
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/"
   },
   "engines": {
     "node": ">=20"

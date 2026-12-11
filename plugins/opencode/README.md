@@ -11,6 +11,18 @@ protocol: `specification/` (once written) and `crates/cae-protocol`.
 
 ## Status
 
+**In-client commands (T-031).** `/cae-status`, `/cae-stop` and
+`/cae-halt` are user control commands that route **directly to the
+controller**, never through the model. The controller gates `ctl.*` commands
+behind operator authentication (`ctl.auth` with the controller token), which
+the plugin holds from `.cae/controller.json`; each command opens a short-lived
+operator connection (`operator.ts`), authenticates, issues the single request,
+and closes. Results are posted as control-only synthetic session messages
+(`ctx.session.synthetic`) — messages that do not trigger model execution — so
+command output can never become model input. Commands read the controller
+target fresh on every invocation, so a controller restart is picked up; with no
+controller running they say so honestly.
+
 **Model selection (T-030).** A `client.selectModel` directive switches the
 bound session via `ctx.session.switchModel`, then **confirms** the switch
 against the session's own model reference (`ctx.session.get`) before reporting
@@ -63,11 +75,12 @@ interrupted}`, `permission.{asked,replied}` (with a pending-approval count),
 High-frequency per-token events are deliberately not subscribed. It reports the
 session's current state right after registering.
 
-It advertises five capabilities: `approval_state` (permission events),
+It advertises six capabilities: `approval_state` (permission events),
 `continuation` (T-028), `cancellation` (T-029), `model_switch` and `model_list`
-(T-030). `/cae-*` in-client commands (T-031) are not implemented yet, so the
-controller keeps the client connected but dispatches nothing beyond what those
-capabilities gate. Real-session acceptance: T-034.
+(T-030), and `in_client_commands` (T-031). Task reporting (`task_reporting`)
+is not implemented yet, so the controller keeps the client connected but
+dispatches nothing beyond what those capabilities gate. Real-session
+acceptance: T-034.
 
 Known limitations (to confirm in T-034 against a real OpenCode): the session
 list/bus shapes are handled defensively (the generated client types vary),
@@ -80,7 +93,9 @@ explicitly clear a not-yet-started queued continuation message (the plugin
 context does not expose the session inbox), and model-switch confirmation relies
 on `ctx.session.get` reflecting the new model within a ~2.4s window (and model
 availability matching assumes CAE registry `model_id`s equal OpenCode model
-`id`s).
+`id`s). The `/cae-*` command names follow the OpenCode docs' bare-name
+convention (invoked as `/cae-status` etc.); command registration and synthetic
+message visibility are to be confirmed against a real OpenCode in T-034.
 
 ## Requirements
 
@@ -167,10 +182,18 @@ in that array.)
 
 ```sh
 npm install        # once
-npm run typecheck  # tsc --noEmit (strict)
+npm run typecheck  # tsc --noEmit (strict; covers src and tests)
+npm test           # node --test tests/ (unit + stub-controller integration)
 ```
+
+The test suite (`tests/`) runs the real plugin code against a stub TCP
+controller and a fake OpenCode context: guard semantics, event mapping,
+session binding, the controller client's message handling (registration,
+directive dispatch, session guard, honest errors, reconnect/fatal semantics),
+the one-shot operator RPC, the `/cae-*` commands, and setup-level integration.
+It needs **Node >= 23.6** (native TypeScript execution — the same mechanism
+OpenCode uses to load the plugin); the package itself targets Node >= 20.
 
 The plugin is TypeScript loaded directly by OpenCode (no build step).
 Runtime code avoids hard SDK imports beyond the plugin entry point, so the
-controller client and its tests stay runnable without the OpenCode SDK
-(T-032 adds unit tests with a stub controller).
+controller client and its tests stay runnable without the OpenCode SDK.

@@ -17,11 +17,11 @@ model:
 
 task:
   current: null
-  last_completed: T-031
-  next: T-032
+  last_completed: T-032
+  next: T-034
 
 blockers: []
-last_updated: 2026-12-11T15:52:07Z
+last_updated: 2026-12-11T16:13:59Z
 ```
 
 ## Notes
@@ -97,9 +97,19 @@ last_updated: 2026-12-11T15:52:07Z
   smoke (status/stop/halt routing + formatting, no-controller message, RPC
   error + auth failure surfaced, zero model prompts; 5/5 stable) and the
   T-027..T-030 smokes re-run (no regression; command-registration failure is
-  non-fatal by design).
+  non-fatal by design). T-032 plugin unit tests: `plugins/opencode/tests/`
+  with `node --test` + native TypeScript (no test-framework dependency;
+  `npm test` added, typecheck now covers tests; suite needs Node >= 23.6,
+  documented). Stub TCP controller (client protocol + operator `ctl.*`,
+  per-method responders, wire-junk/drop simulation) + fake OpenCode ctx +
+  74 tests across guards, event mapping, session binding, controller-client
+  message handling (registration/directives/session-guard/honest errors/
+  fatal-vs-retry register semantics), operator RPC, /cae-* commands, and
+  real-`setup()` integration. Typecheck clean; 74/74 pass, 6 consecutive
+  green runs, no orphans; src/ untouched.
 - These are simulated-client / simulated-context tests, not real OpenCode
   verification; that is T-034. Session-list/bus runtime shapes are handled
   defensively and confirmed there.
-- Next: T-032 (plugin unit tests with a stub controller), then the real
-  acceptance PoC (T-034).
+- Next: T-034 (acceptance PoC with a real OpenCode session) — requires a real
+  OpenCode environment; then T-035 (DCP coexistence), then docs/packaging
+  (T-036..T-039).

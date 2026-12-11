@@ -824,3 +824,76 @@ This session — controller, gateway and the simulated-client integration suite:
   session; verify command registration + synthetic visibility there.
 - Next: T-032 (plugin unit tests with a stub controller), then the real
   acceptance PoC (T-034).
+
+## 2026-12-11 — Plugin unit tests (T-032)
+
+- Added the plugin's first real test suite: `plugins/opencode/tests/`, run by
+  the built-in `node --test` runner with native TypeScript execution (no test
+  framework dependency — consistent with "no unnecessary dependencies").
+  `npm test` script added; tsconfig `include` extended to `tests` so
+  `npm run typecheck` (strict) covers the suite too. Tests need Node >= 23.6
+  (native TS); documented in the README (package engines stay >= 20 — the
+  plugin itself is loaded by OpenCode's runtime).
+- Shared harness (not test files; the runner only picks up `*.test.ts`):
+  - `tests/stub-controller.ts` — stub TCP controller speaking the wire
+    protocol on BOTH sides the plugin uses: the client connection
+    (client.register, directive dispatch via `sendDirective` with response
+    capture, client.event/client.report notification recording) and
+    one-shot operator connections (ctl.auth/ctl.status/ctl.stop/ctl.halt).
+    Per-method responders shape replies (accept/reject, RPC errors, silence
+    for timeout tests); `junkOnConnect`/`closeOnConnect` simulate wire junk
+    and dropped connections; tracks open sockets.
+  - `tests/fake-opencode.ts` — controllable fake plugin ctx (session
+    list/get/prompt/interrupt/switchModel/synthetic, model.list, event
+    channel, command registration capture) + injectable failures.
+  - `tests/helpers.ts` — waitFor/sleep/tempProject/writeControllerFile.
+- Test files (74 tests):
+  - `continuation.test.ts` — the duplicate-continuation guard: atomic
+    check-and-mark, check-does-not-mark, execution_started confirmation,
+    terminal events, session_idle keeps pending (no re-prompt), seedBusy
+    reset, markFailed retry, pending expiry after timeout, unknown events
+    ignored, rejectionReason text.
+  - `events.test.ts` — the OpenCode→CAE event mapper: per-type mappings,
+    error message extraction, model_selected validation, pending-approval
+    counts, cross-session filtering (no leakage), session.created/unknown →
+    null, and a subscription-coverage invariant (every mapped type is
+    subscribed; per-token event types are NOT).
+  - `session-binder.test.ts` — pickCaeSession (override authoritative, busy
+    wins, newest wins, empty → null, missing updatedAt safe) and defensive
+    toSummary/toSummaries (busy heuristic busy-vs-idle timestamps, malformed
+    fields, non-session rejection).
+  - `operator.test.ts` — ctlRequest against the stub: auth + result, wrong
+    token (method never sent), RPC error propagation, silent-controller
+    timeout, wire junk tolerance, dropped connection, connection refused.
+  - `controller-client.test.ts` — ControllerClient message handling against
+    the stub: registration contents (token/protocol/capabilities/session/
+    instance), onRegistered, built-in client.ping, directive routing +
+    result return, CAPABILITY_UNSUPPORTED for missing handlers (never fakes
+    success), METHOD_NOT_FOUND for unknown directives, STATE_CONFLICT for
+    foreign sessions, INTERNAL_ERROR for throwing handlers, sendEvent
+    drop-while-unbound + identity-when-bound, sendReport, rebindSession
+    re-registration, fatal register semantics (accepted:false / UNAUTHORIZED
+    / PROTOCOL_MISMATCH → no retry for the generation), transient-error
+    retry-then-succeed, controllerTarget fresh reads (file/corrupt/absent),
+    RpcProtocolError code.
+  - `commands.test.ts` — registerCaeCommands: registration + descriptions +
+    dispose, status/stop/halt routing + formatting (incl. interrupted null →
+    "n/a" and unconfirmed operations), no-controller message, RPC error and
+    auth failure surfaced, failing synthetic logged not thrown, target
+    re-read per command, malformed status result still readable.
+  - `plugin-setup.test.ts` — the real `setup()` end-to-end against the stub:
+    capabilities + session binding in registration, continuation flow through
+    the guard (accept → in-flight rejection → busy rejection after a live
+    execution_started event → accept after terminal event, with exact prompt
+    counts), cross-session event filtering with the post-register report as
+    baseline, /cae-status through the setup wiring (operator connection +
+    synthetic, zero model prompts), STATE_CONFLICT for a misrouted directive,
+    clean unload (sockets close).
+- Verification: `npm run typecheck` clean (now covering tests); `npm test`
+  74/74 pass, 6 consecutive runs exit 0 (no flakes); no orphan node processes
+  after runs. The T-027..T-031 runtime smokes remain available as
+  full-plugin-path checks; src/ is untouched by this task.
+- Honest scope: still simulated-controller/simulated-context verification —
+  real OpenCode acceptance remains T-034.
+- Next: T-034 (acceptance PoC with a real OpenCode session) — needs a real
+  OpenCode environment; T-035 (DCP coexistence) follows.
