@@ -6,6 +6,8 @@
 
 # CAE — Continuous Autonomous Execution
 
+Why did I build CAE? AI agents are supposed to just run and do what they're told.  I find after 45m - 3h, they just stop.  They say something like "here's where things are at, next thing is <whatever>, give me the okay and I'll continue".  Has nothing to do with context, nothing to do with anything, other than the AI just decided it was time to stop.  Very annoying when I'm not at my laptop, so I built CAE.  /cae-init creates a .cae folder inside your project, /cae-start tells the CAE container to monitor progress and keep the AI going when it wants to stop, and /cae-halt (immediately) or cae-stop (when done current task) shutdown the CAE.  It's not perfect, it has flaws, but it seems to be doing it's job.  
+
 CAE is a lightweight, model-independent and client-independent execution controller for
 autonomous AI agents, by Ted Neustaedter (Sooke Software).
 
